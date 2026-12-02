@@ -1,0 +1,14 @@
+{
+  "key": "rd_ledger",
+  "name": "分摊表出辅助账",
+  "icon": "📒",
+  "version": "1.0.0",
+  "desc": "上传研发费月分摊表，自动汇总成 2021 版研发支出辅助账（按项目分表，可导出 Excel）",
+  "author": "一合科技",
+  "homepage": "https://github.com/zt215/rd-ledger-plugin",
+  "repo": "zt215/rd-ledger-plugin",
+  "update_url": "",
+  "blueprint": "views:bp",
+  "url_prefix": "/p/rd_ledger",
+  "timeout": 900
+}

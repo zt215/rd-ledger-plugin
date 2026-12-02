@@ -1,0 +1,603 @@
+{% extends "plugin_base.html" %}
+{% block title %}{{ title }}{% endblock %}
+
+{% block body %}
+<style>
+/* 样式写在页面里，统一 rdl- 前缀，不污染平台 style.css */
+.rdl-app { font-size: 13px; }
+
+.rdl-top { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+.rdl-top .btn { font-size: 13px; padding: 6px 12px; }
+.rdl-badge {
+  display: inline-flex; align-items: center; gap: 6px; border-radius: 999px;
+  background: var(--primary-soft, #eef3fb); border: 1px solid #d6e4ff;
+  color: var(--primary, #1a73e8); font-weight: 600; font-size: 12px; padding: 2px 12px;
+}
+.rdl-spacer { flex: 1; }
+.rdl-who {
+  display: inline-flex; align-items: center; gap: 5px; border-radius: 999px;
+  background: #f5f7fa; border: 1px solid var(--border, #dfe2e6);
+  color: var(--text-2, #5a6472); font-size: 12px; padding: 2px 10px;
+}
+
+.rdl-group {
+  border: 1px solid var(--border, #dfe2e6); border-radius: 8px; background: #fff;
+  padding: 10px 12px 12px; margin-bottom: 10px;
+}
+.rdl-group > .rdl-gt {
+  display: flex; align-items: center; gap: 8px; margin: -2px 0 8px;
+}
+.rdl-gt b { font-size: 13px; color: var(--text, #1f2328); font-weight: 600; }
+.rdl-gt .rdl-note { color: var(--text-3, #8b97a5); font-size: 12px; }
+
+.rdl-file { display: flex; align-items: center; gap: 8px; margin: 6px 0; flex-wrap: wrap; }
+.rdl-file label { min-width: 88px; color: var(--text-2, #5a6472); }
+.rdl-file .rdl-name {
+  flex: 1; min-width: 220px; border: 1px dashed var(--border, #dfe2e6); border-radius: 6px;
+  padding: 5px 9px; color: var(--text-3, #8b97a5); background: #fbfcfd;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.rdl-file .rdl-name.on { color: var(--text, #1f2328); border-style: solid; background: #fff; }
+
+.rdl-cols { display: flex; gap: 10px; align-items: stretch; flex-wrap: wrap; }
+.rdl-col-main { flex: 1 1 620px; min-width: 520px; }
+.rdl-col-side { flex: 0 1 380px; min-width: 320px; }
+
+.rdl-tablewrap {
+  border: 1px solid var(--border, #dfe2e6); border-radius: 6px; background: #fff;
+  overflow: auto; max-height: 300px;
+}
+.rdl-table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 12.5px; }
+.rdl-table th {
+  background: #f5f7fa; color: var(--text-2, #5a6472); font-weight: 600; text-align: center;
+  padding: 6px 8px; border-bottom: 1px solid var(--border, #dfe2e6); white-space: nowrap;
+  position: sticky; top: 0; z-index: 2;
+}
+.rdl-table td { padding: 3px 6px; border-bottom: 1px solid #eef1f4; vertical-align: middle; }
+.rdl-table tbody tr:hover { background: var(--primary-soft, #eef3fb); }
+.rdl-table td.center { text-align: center; color: var(--text-2, #5a6472); white-space: nowrap; }
+.rdl-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.rdl-table tfoot td { font-weight: 700; background: #fafbfc; border-top: 1px solid var(--border, #dfe2e6); }
+
+.rdl-in {
+  width: 100%; box-sizing: border-box; border: 1px solid transparent; border-radius: 4px;
+  padding: 4px 6px; font: inherit; color: inherit; background: transparent; min-width: 0;
+}
+.rdl-in:hover { border-color: var(--border, #dfe2e6); background: #fff; }
+.rdl-in:focus {
+  outline: none; border-color: var(--primary, #1a73e8); background: #fff;
+  box-shadow: 0 0 0 2px var(--primary-soft, #eef3fb);
+}
+select.rdl-in { padding: 3px 4px; }
+
+.rdl-bar { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.rdl-bar .rdl-note { flex: 1; color: var(--text-3, #8b97a5); font-size: 12px; }
+.rdl-bar .btn { font-size: 12px; padding: 4px 10px; }
+
+.rdl-opts { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.rdl-opts label { color: var(--text-2, #5a6472); white-space: nowrap; }
+.rdl-opts select, .rdl-opts input[type=text] {
+  border: 1px solid var(--border, #dfe2e6); border-radius: 6px; padding: 4px 8px;
+  font: inherit; color: inherit; background: #fff;
+}
+.rdl-opts .rdl-ck { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.rdl-opts .rdl-ck input { accent-color: var(--primary, #1a73e8); margin: 0; }
+
+.rdl-log {
+  border: 1px solid var(--border, #dfe2e6); border-radius: 6px; background: #fafbfc;
+  font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--text-2, #5a6472);
+  padding: 8px 10px; min-height: 66px; max-height: 120px; overflow: auto;
+  white-space: pre-wrap; word-break: break-all; margin: 0;
+}
+.rdl-empty { color: var(--text-3, #8b97a5); text-align: center; padding: 22px 0; }
+
+.rdl-modal { position: fixed; inset: 0; background: rgba(15,23,42,.35); display: flex;
+  align-items: center; justify-content: center; z-index: 9999; }
+.rdl-modal[hidden] { display: none; }
+.rdl-dialog { background: #fff; border-radius: 10px; width: 460px; max-width: 92vw;
+  overflow: hidden; box-shadow: 0 12px 32px rgba(15,23,42,.18); }
+.rdl-dh { padding: 12px 16px; border-bottom: 1px solid #eef1f4; font-weight: 700; }
+.rdl-db { padding: 14px 16px; color: var(--text-2, #5a6472); line-height: 1.8; }
+.rdl-df { padding: 10px 16px; text-align: right; border-top: 1px solid #eef1f4; }
+</style>
+
+<div class="rdl-app" id="rdlApp">
+  <div class="rdl-top">
+    <span class="rdl-who">当前账号：{{ (user.name or user.username or "已登录") }}</span>
+    <span class="rdl-badge" id="rdlBadge">未选择文件</span>
+    <span class="rdl-spacer"></span>
+    <button class="btn" id="rdlSaveCfg" title="把项目对应和选项保存到你的账号">保存设置</button>
+    <button class="btn btn-primary" id="rdlGen" disabled>生成辅助账</button>
+  </div>
+
+  <!-- 文件 -->
+  <div class="rdl-group">
+    <div class="rdl-gt"><b>文件</b><span class="rdl-note">分摊表必填；模板不选就用内置的 2021 版样表</span></div>
+    <div class="rdl-file">
+      <label>分摊表</label>
+      <span class="rdl-name" id="rdlSrcName">未选择（.xlsx / .xlsm）</span>
+      <button class="btn" id="rdlPickSrc">选择…</button>
+      <input type="file" id="rdlSrc" accept=".xlsx,.xlsm" hidden>
+    </div>
+    <div class="rdl-file">
+      <label>辅助账模板</label>
+      <span class="rdl-name" id="rdlTplName">内置：2021 版研发支出辅助账</span>
+      <button class="btn" id="rdlPickTpl">选择…</button>
+      <button class="btn" id="rdlClearTpl" title="改回内置模板">用内置</button>
+      <input type="file" id="rdlTpl" accept=".xlsx,.xlsm" hidden>
+    </div>
+    <div class="rdl-file">
+      <label>项目列表</label>
+      <span class="rdl-name" id="rdlProjName">可选：dd03研发项目管理列表.xlsx（自动带出项目名称）</span>
+      <button class="btn" id="rdlPickProj">选择…</button>
+      <input type="file" id="rdlProj" accept=".xlsx,.xlsm" hidden>
+    </div>
+  </div>
+
+  <!-- 项目对应 + 费用归集 -->
+  <div class="rdl-cols">
+    <div class="rdl-col-main rdl-group">
+      <div class="rdl-gt"><b>项目对应</b><span class="rdl-note" id="rdlProjNote">上传分摊表后自动列出项目</span></div>
+      <div class="rdl-tablewrap" style="max-height:300px">
+        <table class="rdl-table" id="rdlProjTable">
+          <thead>
+            <tr><th style="width:86px">分摊表代号</th><th style="width:86px">项目编号</th>
+                <th>项目名称</th><th style="width:88px">完成情况</th><th style="width:90px">支出类型</th></tr>
+          </thead>
+          <tbody id="rdlProjBody">
+            <tr><td colspan="5" class="rdl-empty">还没有项目，先选择分摊表</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="rdl-bar">
+        <span class="rdl-note">代号要跟分摊表表头一致（如 RD06）；代号或编号留空的行不生成</span>
+        <button class="btn" id="rdlAddRow">＋ 添加</button>
+        <button class="btn" id="rdlDelRow">－ 删除末行</button>
+        <button class="btn" id="rdlImportNames">导入名称</button>
+      </div>
+    </div>
+
+    <div class="rdl-col-side rdl-group">
+      <div class="rdl-gt"><b>费用归集</b><span class="rdl-note">默认医保/年金/补充医疗→其他</span></div>
+      <div class="rdl-tablewrap" style="max-height:300px">
+        <table class="rdl-table" id="rdlCostTable">
+          <thead><tr><th>费用项目</th><th style="width:150px">归集列</th></tr></thead>
+          <tbody id="rdlCostBody">
+            {% for c in columns %}
+            <tr>
+              <td>{{ c.name }}</td>
+              <td class="center">
+                <select class="rdl-in" data-cost="{{ c.key }}">
+                  {% for lc in ledger_cols %}
+                  <option value="{{ lc }}"{% if lc == c.default_ledger %} selected{% endif %}>{{ lc }}</option>
+                  {% endfor %}
+                </select>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- 选项 -->
+  <div class="rdl-group">
+    <div class="rdl-gt"><b>计算与凭证</b></div>
+    <div class="rdl-opts">
+      <label>占比来源</label>
+      <select id="rdlMode" style="min-width:230px">
+        <option value="auto">优先用分摊表已算好的金额（推荐）</option>
+        <option value="rd_hours">工时 ÷ 参与研发工时合计</option>
+        <option value="std_hours">工时 ÷ 标准工时总额</option>
+      </select>
+      <label>凭证种类</label>
+      <input type="text" id="rdlKind" value="记字" style="width:64px">
+      <label>核对页</label>
+      <select id="rdlCheck"><option value="1">是</option><option value="0">否</option></select>
+      <label>输出方式</label>
+      <select id="rdlSplit"><option value="1">每项目一个表</option><option value="0">合成一张表</option></select>
+      <label class="rdl-ck"><input type="checkbox" id="rdlEmpty" checked>0 金额也出表</label>
+    </div>
+  </div>
+
+  <!-- 预览 -->
+  <div class="rdl-group">
+    <div class="rdl-gt"><b>预览</b><span class="rdl-note">每格 = 该项目当月全部费用合计</span>
+      <span class="rdl-spacer"></span><span class="rdl-note" id="rdlTotal"></span></div>
+    <div class="rdl-tablewrap" style="max-height:330px">
+      <table class="rdl-table" id="rdlPrevTable">
+        <thead id="rdlPrevHead"><tr><th>月份</th></tr></thead>
+        <tbody id="rdlPrevBody"><tr><td class="rdl-empty">还没有数据</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="rdl-group">
+    <div class="rdl-gt"><b>日志</b></div>
+    <pre class="rdl-log" id="rdlLog">—</pre>
+  </div>
+</div>
+
+<div class="rdl-modal" id="rdlModal" hidden>
+  <div class="rdl-dialog">
+    <div class="rdl-dh" id="rdlModalTitle">提示</div>
+    <div class="rdl-db" id="rdlModalBody"></div>
+    <div class="rdl-df"><button class="btn btn-primary" id="rdlModalOk">确定</button></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+(function () {
+  "use strict";
+
+  var COSTS = {{ columns|tojson }};
+  var LEDGER_COLS = {{ ledger_cols|tojson }};
+
+  var $ = function (id) { return document.getElementById(id); };
+  var state = {
+    sid: "", summary: null, projects: [], ledgerMap: {}, names: {},
+    busy: false, savedAt: ""
+  };
+
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function fmt(n) {
+    var v = Number(n || 0);
+    return v.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function log(msg) {
+    var el = $("rdlLog");
+    if (el.textContent === "—") el.textContent = "";
+    el.textContent += msg + "\n";
+    el.scrollTop = el.scrollHeight;
+  }
+  function showMsg(title, body) {
+    $("rdlModalTitle").textContent = title;
+    $("rdlModalBody").innerHTML = body;
+    $("rdlModal").hidden = false;
+  }
+  function badge(txt) { $("rdlBadge").textContent = txt; }
+
+  /* ---------------- 费用归集 ---------------- */
+  function renderCosts(map) {
+    var html = COSTS.map(function (c) {
+      var cur = (map && map[c.key]) || c.default_ledger;
+      var opts = LEDGER_COLS.map(function (v) {
+        return '<option value="' + esc(v) + '"' + (v === cur ? " selected" : "") + ">" + esc(v) + "</option>";
+      }).join("");
+      return "<tr><td>" + esc(c.name) + '</td><td class="center">' +
+        '<select class="rdl-in" data-cost="' + esc(c.key) + '">' + opts + "</select></td></tr>";
+    }).join("");
+    $("rdlCostBody").innerHTML = html;
+  }
+  function readCosts() {
+    var o = {};
+    Array.prototype.forEach.call(document.querySelectorAll("[data-cost]"), function (el) {
+      o[el.getAttribute("data-cost")] = el.value;
+    });
+    return o;
+  }
+
+  /* ---------------- 项目对应表 ---------------- */
+  function renderProjects(list) {
+    state.projects = list || [];
+    var body = $("rdlProjBody");
+    if (!state.projects.length) {
+      body.innerHTML = '<tr><td colspan="5" class="rdl-empty">还没有项目，先选择分摊表</td></tr>';
+      return;
+    }
+    body.innerHTML = state.projects.map(function (p, i) {
+      return "<tr>" +
+        '<td><input class="rdl-in" data-i="' + i + '" data-f="rd" value="' + esc(p.rd) + '"></td>' +
+        '<td><input class="rdl-in" data-i="' + i + '" data-f="code" value="' + esc(p.code || "") + '"></td>' +
+        '<td><input class="rdl-in" data-i="' + i + '" data-f="name" value="' + esc(p.name || "") + '"></td>' +
+        '<td><input class="rdl-in" data-i="' + i + '" data-f="status" value="' + esc(p.status || "") + '"></td>' +
+        '<td><select class="rdl-in" data-i="' + i + '" data-f="etype">' +
+          '<option value="费用化"' + ((p.etype || "费用化") === "费用化" ? " selected" : "") + ">费用化</option>" +
+          '<option value="资本化"' + (p.etype === "资本化" ? " selected" : "") + ">资本化</option>" +
+        "</select></td></tr>";
+    }).join("");
+  }
+  function readProjects() {
+    var rows = [];
+    Array.prototype.forEach.call(document.querySelectorAll("#rdlProjBody tr"), function (tr) {
+      var get = function (f) {
+        var el = tr.querySelector('[data-f="' + f + '"]');
+        return el ? el.value.trim() : "";
+      };
+      var rd = get("rd"), code = get("code");
+      if (!rd && !code) return;
+      rows.push({ rd: rd.toUpperCase(), code: code || rd, name: get("name"),
+                  status: get("status"), etype: get("etype") || "费用化" });
+    });
+    return rows;
+  }
+
+  function applyNames(map) {
+    state.names = map || {};
+    var trs = document.querySelectorAll("#rdlProjBody tr");
+    var hit = 0;
+    Array.prototype.forEach.call(trs, function (tr) {
+      var rdEl = tr.querySelector('[data-f="rd"]');
+      var nameEl = tr.querySelector('[data-f="name"]');
+      var etEl = tr.querySelector('[data-f="etype"]');
+      if (!rdEl || !nameEl) return;
+      var code = (rdEl.value || "").trim().toUpperCase();
+      var item = state.names[code];
+      if (item) {
+        if (!nameEl.value.trim()) nameEl.value = item.name || "";
+        if (item.etype && etEl) etEl.value = item.etype;
+        hit += 1;
+      }
+    });
+    $("rdlProjNote").textContent = hit ? ("已带出 " + hit + " 个项目名称") : "项目列表里没有匹配的项目编号";
+    log("项目名称导入完成，匹配 " + hit + " 个。");
+  }
+
+  /* ---------------- 预览 ---------------- */
+  function renderPreview(sum) {
+    var codes = (sum && sum.codes) || [];
+    var head = "<tr><th>月份</th>" + codes.map(function (c) {
+      return '<th style="min-width:96px">' + esc(c) + "</th>";
+    }).join("") + '<th style="min-width:104px">合计</th></tr>';
+    $("rdlPrevHead").innerHTML = head;
+
+    if (!codes.length) {
+      $("rdlPrevBody").innerHTML = '<tr><td class="rdl-empty" colspan="2">还没有数据</td></tr>';
+      $("rdlTotal").textContent = "";
+      return;
+    }
+    var body = sum.matrix.map(function (row) {
+      var cells = codes.map(function (c) {
+        return '<td class="num">' + fmt(row.amounts[c]) + "</td>";
+      }).join("");
+      var sumRow = codes.reduce(function (a, c) { return a + Number(row.amounts[c] || 0); }, 0);
+      return "<tr><td class='center'>" + esc(row.month) + "</td>" + cells +
+        '<td class="num">' + fmt(sumRow) + "</td></tr>";
+    }).join("");
+    body += "<tfoot><tr><td class='center'>合计</td>" + codes.map(function (c) {
+      return '<td class="num">' + fmt(sum.totals[c]) + "</td>";
+    }).join("") + '<td class="num">' + fmt(sum.grand_total) + "</td></tr></tfoot>";
+    $("rdlPrevBody").innerHTML = body;
+    $("rdlTotal").textContent = "合计 " + fmt(sum.grand_total) + " 元";
+  }
+
+  /* ---------------- 请求 ---------------- */
+  function preview() {
+    var f = $("rdlSrc").files && $("rdlSrc").files[0];
+    if (!f) { showMsg("请选择文件", "先选择一个分摊表（.xlsx）。"); return; }
+    var fd = new FormData();
+    fd.append("file", f);
+    if ($("rdlTpl").files && $("rdlTpl").files[0]) fd.append("tpl", $("rdlTpl").files[0]);
+    if ($("rdlProj").files && $("rdlProj").files[0]) fd.append("projects", $("rdlProj").files[0]);
+
+    state.busy = true;
+    $("rdlGen").disabled = true;
+    badge("正在解析…");
+    log("正在解析：" + f.name);
+    fetch("api/preview", { method: "POST", body: fd })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (res) {
+        state.busy = false;
+        if (!res.ok || res.d.error) {
+          var msg = (res.d && res.d.error) || "解析失败";
+          badge("解析失败");
+          log("解析失败：" + msg);
+          showMsg("解析失败", esc(msg));
+          return;
+        }
+        var d = res.d;
+        state.sid = d.sid;
+        state.summary = d;
+        renderProjects(d.projects || []);
+        renderPreview(d);
+        if (d.note) log(d.note);
+        (d.warnings || []).forEach(function (w) { log("· " + w); });
+        badge(d.months.length + " 个月 / " + d.codes.length + " 个项目");
+        $("rdlGen").disabled = false;
+        log("解析完成：" + d.months.length + " 个月，" + d.codes.length +
+            " 个项目，合计 " + fmt(d.grand_total) + " 元。");
+        if (!d.codes.length) {
+          showMsg("没有识别到数据", "文件里没找到项目列（表头需含 RD06 这类代号），或者没有金额。");
+        }
+      })
+      .catch(function (e) {
+        state.busy = false;
+        badge("解析失败");
+        log("请求失败：" + e);
+        showMsg("解析失败", esc(String(e)));
+      });
+  }
+
+  function generate() {
+    if (!state.sid) { showMsg("还没有数据", "请先选择分摊表并完成解析。"); return; }
+    var cfg = {
+      ratio_mode: $("rdlMode").value,
+      voucher_kind: $("rdlKind").value.trim() || "记字",
+      include_check_sheet: $("rdlCheck").value === "1",
+      split_sheets: $("rdlSplit").value === "1",
+      keep_empty: $("rdlEmpty").checked,
+      ledger_map: readCosts(),
+      projects: readProjects()
+    };
+    var valid = cfg.projects.filter(function (p) { return p.rd || p.code; });
+    if (!valid.length) { showMsg("没有项目", "项目对应表里至少填一行「代号」。"); return; }
+
+    $("rdlGen").disabled = true;
+    badge("正在生成…");
+    log("开始生成，共 " + valid.length + " 个项目…");
+    fetch("api/generate", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sid: state.sid, cfg: cfg })
+    }).then(function (r) {
+      if (!r.ok) {
+        return r.json().then(function (d) { throw new Error(d.error || ("HTTP " + r.status)); });
+      }
+      var sheets = r.headers.get("X-Sheets") || "?";
+      var rows = r.headers.get("X-Rows") || "?";
+      return r.blob().then(function (blob) {
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement("a");
+        var cd = r.headers.get("Content-Disposition") || "";
+        var m = /filename\*=UTF-8''([^;]+)/i.exec(cd) || /filename="?([^";]+)"?/i.exec(cd);
+        a.href = url;
+        a.download = m ? decodeURIComponent(m[1]) : "研发支出辅助账.xlsx";
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+        badge("已生成 " + sheets + " 个工作表");
+        log("生成完成：" + sheets + " 个工作表，" + rows + " 行明细，已开始下载。");
+        showMsg("生成完成", "项目工作表 <b>" + esc(sheets) + "</b> 个，明细行 " +
+                esc(rows) + " 行。<br>文件已开始下载，请查看浏览器下载列表。");
+        saveCfg(true);
+      });
+    }).catch(function (e) {
+      badge("生成失败");
+      log("生成失败：" + e.message);
+      showMsg("生成失败", esc(e.message));
+    }).then(function () {
+      $("rdlGen").disabled = !state.sid;
+    });
+  }
+
+  /* ---------------- 配置 ---------------- */
+  function applyCfg(d) {
+    if (!d) return;
+    state.savedAt = d._saved_at || "";
+    if (d.ratio_mode) $("rdlMode").value = d.ratio_mode;
+    if (d.voucher_kind) $("rdlKind").value = d.voucher_kind;
+    $("rdlCheck").value = d.include_check_sheet === false ? "0" : "1";
+    $("rdlSplit").value = d.split_sheets === false ? "0" : "1";
+    $("rdlEmpty").checked = d.keep_empty !== false;
+    renderCosts(d.ledger_map || {});
+    // 项目只保存过映射时，先按保存的列出来（还没上传文件也能看到上次的配置）
+    if (Array.isArray(d.projects) && d.projects.length && !state.projects.length) {
+      renderProjects(d.projects);
+      $("rdlProjNote").textContent = "已带出上次保存的项目对应";
+    }
+  }
+  function collectCfg() {
+    return {
+      ratio_mode: $("rdlMode").value,
+      voucher_kind: $("rdlKind").value.trim() || "记字",
+      include_check_sheet: $("rdlCheck").value === "1",
+      split_sheets: $("rdlSplit").value === "1",
+      keep_empty: $("rdlEmpty").checked,
+      ledger_map: readCosts(),
+      projects: readProjects()
+    };
+  }
+  function saveCfg(silent) {
+    return fetch("api/config", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cfg: collectCfg() })
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      if (d && d.error) { if (!silent) log("保存失败：" + d.error); return d; }
+      state.savedAt = d._saved_at || "";
+      if (!silent) { log("设置已保存到你的账号（" + (state.savedAt || "刚刚") + "）。"); badge("设置已保存"); }
+      return d;
+    }).catch(function (e) { if (!silent) log("保存失败：" + e); });
+  }
+
+  /* ---------------- 事件 ---------------- */
+  $("rdlPickSrc").addEventListener("click", function () { $("rdlSrc").click(); });
+  $("rdlSrc").addEventListener("change", function () {
+    var f = this.files && this.files[0];
+    if (!f) return;
+    $("rdlSrcName").textContent = f.name;
+    $("rdlSrcName").className = "rdl-name on";
+    preview();
+  });
+
+  $("rdlPickTpl").addEventListener("click", function () { $("rdlTpl").click(); });
+  $("rdlTpl").addEventListener("change", function () {
+    var f = this.files && this.files[0];
+    if (!f) return;
+    $("rdlTplName").textContent = f.name;
+    $("rdlTplName").className = "rdl-name on";
+    log("辅助账模板已换成：" + f.name + "（重新上传分摊表后生效）");
+    if (state.sid) preview();
+  });
+  $("rdlClearTpl").addEventListener("click", function () {
+    $("rdlTpl").value = "";
+    $("rdlTplName").textContent = "内置：2021 版研发支出辅助账";
+    $("rdlTplName").className = "rdl-name";
+    if (state.sid) preview();
+  });
+
+  $("rdlPickProj").addEventListener("click", function () { $("rdlProj").click(); });
+  $("rdlProj").addEventListener("change", function () {
+    var f = this.files && this.files[0];
+    if (!f) return;
+    $("rdlProjName").textContent = f.name;
+    $("rdlProjName").className = "rdl-name on";
+    if (state.sid) { preview(); return; }
+    var fd = new FormData(); fd.append("file", f);
+    fetch("api/projects", { method: "POST", body: fd })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d.error) { log("项目列表读取失败：" + d.error); return; }
+        var map = {};
+        Object.keys(d.projects || {}).forEach(function (k) { map[k] = d.projects[k]; });
+        applyNames(map);
+      });
+  });
+  $("rdlImportNames").addEventListener("click", function () {
+    var f = $("rdlProj").files && $("rdlProj").files[0];
+    if (!f) { showMsg("先选项目列表", "点「项目列表」右边的「选择…」，选 dd03研发项目管理列表.xlsx。"); return; }
+    var fd = new FormData(); fd.append("file", f);
+    fetch("api/projects", { method: "POST", body: fd })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d.error) { showMsg("读取失败", esc(d.error)); return; }
+        applyNames(d.projects || {});
+      });
+  });
+
+  $("rdlAddRow").addEventListener("click", function () {
+    state.projects = readProjects();
+    state.projects.push({ rd: "", code: "", name: "", status: "", etype: "费用化" });
+    renderProjects(state.projects);
+  });
+  $("rdlDelRow").addEventListener("click", function () {
+    var rows = readProjects();
+    rows.pop();
+    renderProjects(rows);
+    if (!rows.length) $("rdlProjBody").innerHTML =
+      '<tr><td colspan="5" class="rdl-empty">还没有项目，先选择分摊表</td></tr>';
+  });
+
+  $("rdlGen").addEventListener("click", generate);
+  $("rdlSaveCfg").addEventListener("click", function () { saveCfg(false); });
+  $("rdlModalOk").addEventListener("click", function () { $("rdlModal").hidden = true; });
+
+  var timer = null;
+  function scheduleSave() {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(function () { saveCfg(true); }, 1200);
+  }
+  ["rdlMode", "rdlKind", "rdlCheck", "rdlSplit", "rdlEmpty"].forEach(function (id) {
+    $(id).addEventListener("change", scheduleSave);
+  });
+  document.addEventListener("change", function (e) {
+    if (e.target && e.target.getAttribute && e.target.getAttribute("data-cost")) scheduleSave();
+  });
+  document.addEventListener("blur", function (e) {
+    if (e.target && e.target.getAttribute && e.target.getAttribute("data-f")) scheduleSave();
+  }, true);
+
+  renderCosts({});
+  fetch("api/config", { headers: { "Accept": "application/json" } })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      applyCfg(d);
+      if (d && d._saved_at) log("已载入你账号上次保存的设置（" + d._saved_at + "）。");
+    })
+    .catch(function () { /* 页面照常可用 */ });
+})();
+</script>
+{% endblock %}
