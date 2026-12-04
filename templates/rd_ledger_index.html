@@ -39,15 +39,15 @@
 }
 .rdl-file .rdl-name.on { color: var(--text, #1f2328); border-style: solid; background: #fff; }
 
-/* 两列用 grid：窄屏自动变一列，不会横向溢出 */
-.rdl-cols {
-  display: grid; gap: 10px; align-items: start;
-  grid-template-columns: minmax(0, 1fr) 336px;
+/* 单列铺满：每块都占满可用宽度，不做左右分栏 */
+.rdl-app { max-width: none; }
+.rdl-costs {
+  display: grid; gap: 8px 18px;
+  grid-template-columns: repeat(auto-fill, minmax(268px, 1fr));
 }
-@media (max-width: 900px) {
-  .rdl-cols { grid-template-columns: minmax(0, 1fr); }
-}
-.rdl-col-main, .rdl-col-side { min-width: 0; }
+.rdl-cost-item { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.rdl-cost-item > span { color: var(--text-2, #5a6472); white-space: nowrap; min-width: 92px; }
+.rdl-cost-item select { flex: 1; min-width: 0; }
 
 .rdl-tablewrap {
   border: 1px solid var(--border, #dfe2e6); border-radius: 6px; background: #fff;
@@ -151,50 +151,43 @@ select.rdl-in { padding: 3px 4px; }
     </div>
   </div>
 
-  <!-- 项目对应 + 费用归集 -->
-  <div class="rdl-cols">
-    <div class="rdl-col-main rdl-group">
-      <div class="rdl-gt"><b>项目对应</b><span class="rdl-note" id="rdlProjNote">上传分摊表后自动列出项目</span></div>
-      <div class="rdl-tablewrap" style="max-height:300px">
-        <table class="rdl-table" id="rdlProjTable">
-          <thead>
-            <tr><th style="width:86px">分摊表代号</th><th style="width:86px">项目编号</th>
-                <th>项目名称</th><th style="width:88px">完成情况</th><th style="width:90px">支出类型</th></tr>
-          </thead>
-          <tbody id="rdlProjBody">
-            <tr><td colspan="5" class="rdl-empty">还没有项目，先选择分摊表</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <div class="rdl-bar">
-        <span class="rdl-note">代号要跟分摊表表头一致（如 RD06）；代号或编号留空的行不生成</span>
-        <button class="btn" id="rdlAddRow">＋ 添加</button>
-        <button class="btn" id="rdlDelRow">－ 删除末行</button>
-        <button class="btn" id="rdlImportNames">导入名称</button>
-      </div>
+  <!-- 项目对应 -->
+  <div class="rdl-group">
+    <div class="rdl-gt"><b>项目对应</b><span class="rdl-note" id="rdlProjNote">上传人工表/设备表后自动列出项目</span></div>
+    <div class="rdl-tablewrap" style="max-height:320px">
+      <table class="rdl-table" id="rdlProjTable">
+        <thead>
+          <tr><th style="width:96px">分摊表代号</th><th style="width:96px">项目编号</th>
+              <th>项目名称</th><th style="width:100px">完成情况</th><th style="width:100px">支出类型</th></tr>
+        </thead>
+        <tbody id="rdlProjBody">
+          <tr><td colspan="5" class="rdl-empty">还没有项目，先选择人工表</td></tr>
+        </tbody>
+      </table>
     </div>
+    <div class="rdl-bar">
+      <span class="rdl-note">代号要跟分摊表表头一致（如 RD01 / RD06）；代号和编号都为空的行不生成</span>
+      <button class="btn" id="rdlAddRow">＋ 添加</button>
+      <button class="btn" id="rdlDelRow">－ 删除末行</button>
+      <button class="btn" id="rdlImportNames">导入名称</button>
+    </div>
+  </div>
 
-    <div class="rdl-col-side rdl-group">
-      <div class="rdl-gt"><b style="white-space:nowrap">费用归集</b><span class="rdl-note">默认医疗/养老/失业/工伤/公积金→人工，年金/补充医疗→其他</span></div>
-      <div class="rdl-tablewrap" style="max-height:340px">
-        <table class="rdl-table" id="rdlCostTable">
-          <thead><tr><th>费用项目</th><th style="width:150px">归集列</th></tr></thead>
-          <tbody id="rdlCostBody">
-            {% for c in columns %}
-            <tr>
-              <td>{{ c.name }}</td>
-              <td class="center">
-                <select class="rdl-in" data-cost="{{ c.key }}">
-                  {% for lc in ledger_cols %}
-                  <option value="{{ lc }}"{% if lc == c.default_ledger %} selected{% endif %}>{{ lc }}</option>
-                  {% endfor %}
-                </select>
-              </td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
+  <!-- 费用归集 -->
+  <div class="rdl-group">
+    <div class="rdl-gt"><b style="white-space:nowrap">费用归集</b>
+      <span class="rdl-note">默认 医疗/养老/失业/工伤/公积金 → 人员人工费用；企业年金、补充医疗 → 其他相关费用</span></div>
+    <div class="rdl-costs" id="rdlCostBody">
+      {% for c in columns %}
+      <div class="rdl-cost-item">
+        <span>{{ c.name }}</span>
+        <select class="rdl-in" data-cost="{{ c.key }}">
+          {% for lc in ledger_cols %}
+          <option value="{{ lc }}"{% if lc == c.default_ledger %} selected{% endif %}>{{ lc }}</option>
+          {% endfor %}
+        </select>
       </div>
+      {% endfor %}
     </div>
   </div>
 
@@ -296,8 +289,8 @@ select.rdl-in { padding: 3px 4px; }
       var opts = LEDGER_COLS.map(function (v) {
         return '<option value="' + esc(v) + '"' + (v === cur ? " selected" : "") + ">" + esc(v) + "</option>";
       }).join("");
-      return "<tr><td>" + esc(c.name) + '</td><td class="center">' +
-        '<select class="rdl-in" data-cost="' + esc(c.key) + '">' + opts + "</select></td></tr>";
+      return '<div class="rdl-cost-item"><span>' + esc(c.name) + "</span>" +
+        '<select class="rdl-in" data-cost="' + esc(c.key) + '">' + opts + "</select></div>";
     }).join("");
     $("rdlCostBody").innerHTML = html;
   }
