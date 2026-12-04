@@ -340,7 +340,7 @@ def main() -> int:
           d.get("ledger_map"))
     check("默认补充医疗归其他相关费用",
           (d.get("ledger_map") or {}).get("supp_medical") == "其他相关费用", d.get("ledger_map"))
-    r = c.post(P + "/api/config", json={"cfg": {"schema": 3, "voucher_kind": "记-",
+    r = c.post(P + "/api/config", json={"cfg": {"schema": 4, "voucher_kind": "记-",
                                                 "keep_empty": False,
                                                 "ledger_map": {"medical": "其他相关费用"}}})
     d = r.get_json()
@@ -361,15 +361,16 @@ def main() -> int:
     CURRENT["u"] = A
 
     print("\n[2b] 旧配置迁移")
-    c.post(P + "/api/config", json={"cfg": {"split_sheets": True, "include_check_sheet": True}})
+    # 旧配置（无 schema）里故意存成「单表 + 要核对页」，应被忽略，回到默认（每项目一个表 + 无核对页）
+    c.post(P + "/api/config", json={"cfg": {"split_sheets": False, "include_check_sheet": True}})
     eff = views._effective_cfg(A["id"])
-    check("旧配置里的分表/核对页不再生效", eff.get("split_sheets") is False and
-          eff.get("include_check_sheet") is False, eff)
+    check("旧配置里的分表/核对页不再生效",
+          eff.get("split_sheets") is True and eff.get("include_check_sheet") is False, eff)
     c.post(P + "/api/config", json={"cfg": {"split_sheets": True, "include_check_sheet": True,
                                             "ledger_map": {"medical": "其他相关费用"},
-                                            "schema": 3}})
+                                            "schema": 4}})
     eff = views._effective_cfg(A["id"])
-    check("新配置（schema>=3）里的开关与归集照常生效",
+    check("新配置（schema>=4）里的开关与归集照常生效",
           eff.get("split_sheets") is True and eff.get("include_check_sheet") is True and
           (eff.get("ledger_map") or {}).get("medical") == "其他相关费用", eff)
     c.post(P + "/api/config/reset", json={})
@@ -407,7 +408,7 @@ def main() -> int:
     check("项目列表读取", d.get("ok") and d.get("count") == 2, d)
 
     print("\n[4] 生成辅助账")
-    cfg = {"schema": 3, "voucher_kind": "记字", "ratio_mode": "auto", "include_check_sheet": True,
+    cfg = {"schema": 4, "voucher_kind": "记字", "ratio_mode": "auto", "include_check_sheet": True,
            "split_sheets": True, "keep_empty": True,
            "ledger_map": {"medical": "其他相关费用", "annuity": "其他相关费用",
                           "supp_medical": "其他相关费用"},

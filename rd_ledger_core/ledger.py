@@ -106,7 +106,7 @@ class Settings:
     ratio_mode: str = "auto"
     voucher_kind: str = "记字"
     include_check_sheet: bool = False
-    split_sheets: bool = False   # False = 原版样式（一个工作表里按项目分块）
+    split_sheets: bool = True    # True = 每个项目一个工作表；False = 全部块排在一张表
     keep_empty: bool = True      # 项目金额全为 0 时也生成空白辅助账
     fit_print: bool = False      # 打印时按页宽缩放到一页宽（默认关，与原版一致）
 
@@ -822,6 +822,9 @@ def _init_sheet(ws, tpl: _Template, fit_print: bool = False):
     ws.page_setup.paperSize = tpl.page[1]
     ws.print_options.horizontalCentered = tpl.print_area
     ws.page_margins = copy(tpl.margins)
+    # 冻结表头：往下翻时表头始终可见
+    ws.freeze_panes = "A%d" % (tpl.HEADER_ROWS + 1)
+
     if fit_print:
         ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
         ws.page_setup.fitToWidth = 1

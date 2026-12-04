@@ -19,14 +19,14 @@ RATIO_MODES = ("auto", "rd_hours", "std_hours")
 
 MAX_PROJECTS = 40
 
-SCHEMA = 3      # 配置版本：v2 起忽略旧的分表/核对页，v3 起忽略旧的费用归集映射
+SCHEMA = 4      # 配置版本：v2/v3 见历史；v4 起忽略旧的分表开关（默认改为每项目一个表）
 
 DEFAULTS: Dict[str, Any] = {
     "schema": SCHEMA,
     "ratio_mode": "auto",
     "voucher_kind": "记字",
     "include_check_sheet": False,
-    "split_sheets": False,      # False = 原版样式（一个工作表按项目分块）
+    "split_sheets": True,       # True = 每项目一个工作表
     "keep_empty": True,
     "fit_print": False,
     # 费用 → 辅助账费用明细列

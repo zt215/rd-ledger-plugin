@@ -281,7 +281,6 @@ def api_preview():
     try:
         src = _read_upload("labor") or _read_upload("file")
         equip = _read_upload("equip")
-        tpl = _read_upload("tpl")
         proj = _read_upload("projects")
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
@@ -315,9 +314,7 @@ def api_preview():
         return jsonify({"error": "解析失败：%s: %s" % (type(e).__name__, e)}), 400
 
     sid = "s%d%s" % (int(time.time() * 1000), os.urandom(4).hex())
-    tpl_bytes = tpl.getvalue() if tpl is not None else None
-    _touch(sid, uid, res=res, tpl=tpl_bytes,
-           name=getattr(src, "name", "") or "分摊表.xlsx")
+    _touch(sid, uid, res=res, name=getattr(src, "name", "") or "分摊表.xlsx")
 
     data = ledger.build_summary(res)
     data.update({
@@ -327,7 +324,7 @@ def api_preview():
         "equip": getattr(equip, "name", "") if equip is not None else "",
         "projects": _projects_for(cfg, res.codes, names),
         "note": note,
-        "tpl": "upload" if tpl_bytes else "builtin",
+        "tpl": "builtin",
     })
     return jsonify(data)
 
@@ -370,7 +367,7 @@ def api_generate():
             return jsonify({"error": "没有可生成的项目"}), 400
         st.projects = [ledger.ProjectMap(rd_code=c, code=c) for c in e["res"].codes]
 
-    tpl_src = io.BytesIO(e["tpl"]) if e.get("tpl") else DEFAULT_TPL
+    tpl_src = DEFAULT_TPL      # 固定用插件内置的 2021 版辅助账模板
     try:
         bio = io.BytesIO()
         info = ledger.write_ledger(e["res"], st, tpl_src, bio)

@@ -122,7 +122,7 @@ select.rdl-in { padding: 3px 4px; }
 
   <!-- 文件 -->
   <div class="rdl-group">
-    <div class="rdl-gt"><b>文件</b><span class="rdl-note">人工表必填；设备表不选则「折旧费用」列为空；模板不选用内置 2021 版样表</span></div>
+    <div class="rdl-gt"><b>文件</b><span class="rdl-note">人工表必填；设备表不选则「折旧费用」列为空；辅助账版式固定用内置 2021 版样表</span></div>
     <div class="rdl-file">
       <label>人工表</label>
       <span class="rdl-name" id="rdlSrcName">未选择（研发费月分摊表-人工 .xlsx）</span>
@@ -135,13 +135,6 @@ select.rdl-in { padding: 3px 4px; }
       <button class="btn" id="rdlPickEquip">选择…</button>
       <button class="btn" id="rdlClearEquip" title="不用设备表">清除</button>
       <input type="file" id="rdlEquip" accept=".xlsx,.xlsm" hidden>
-    </div>
-    <div class="rdl-file">
-      <label>辅助账模板</label>
-      <span class="rdl-name" id="rdlTplName">内置：2021 版研发支出辅助账</span>
-      <button class="btn" id="rdlPickTpl">选择…</button>
-      <button class="btn" id="rdlClearTpl" title="改回内置模板">用内置</button>
-      <input type="file" id="rdlTpl" accept=".xlsx,.xlsm" hidden>
     </div>
     <div class="rdl-file">
       <label>项目列表</label>
@@ -213,7 +206,7 @@ select.rdl-in { padding: 3px 4px; }
       </span>
       <span class="rdl-opt">
         <label>输出方式</label>
-        <select id="rdlSplit"><option value="0">原版样式（一个表按项目分块）</option><option value="1">每项目一个表</option></select>
+        <select id="rdlSplit"><option value="1">每项目一个表</option><option value="0">全部排在一张表</option></select>
       </span>
       <label class="rdl-ck"><input type="checkbox" id="rdlEmpty" checked>0 金额也出表</label>
       <label class="rdl-ck" title="勾上后打印会缩到一页宽，字会变小；不勾与原版一致"><input type="checkbox" id="rdlFit">打印按页宽缩放</label>
@@ -398,7 +391,6 @@ select.rdl-in { padding: 3px 4px; }
     fd.append("labor", f);
     var eq = $("rdlEquip").files && $("rdlEquip").files[0];
     if (eq) fd.append("equip", eq);
-    if ($("rdlTpl").files && $("rdlTpl").files[0]) fd.append("tpl", $("rdlTpl").files[0]);
     if ($("rdlProj").files && $("rdlProj").files[0]) fd.append("projects", $("rdlProj").files[0]);
 
     state.busy = true;
@@ -499,7 +491,7 @@ select.rdl-in { padding: 3px 4px; }
     if (d.voucher_kind) $("rdlKind").value = d.voucher_kind;
     // 配置里没这两项时用默认：不附核对页、原版样式（一个工作表分块）
     $("rdlCheck").value = d.include_check_sheet === true ? "1" : "0";
-    $("rdlSplit").value = d.split_sheets === true ? "1" : "0";
+    $("rdlSplit").value = d.split_sheets === false ? "0" : "1";
     $("rdlEmpty").checked = d.keep_empty !== false;
     $("rdlFit").checked = d.fit_print === true;
     renderCosts(d.ledger_map || {});
@@ -554,22 +546,6 @@ select.rdl-in { padding: 3px 4px; }
     $("rdlEquipName").textContent = "未选择（研发费月分摊表-设备 .xlsx，可选）";
     $("rdlEquipName").className = "rdl-name";
     if ($("rdlSrc").files && $("rdlSrc").files[0]) preview();
-  });
-
-  $("rdlPickTpl").addEventListener("click", function () { $("rdlTpl").click(); });
-  $("rdlTpl").addEventListener("change", function () {
-    var f = this.files && this.files[0];
-    if (!f) return;
-    $("rdlTplName").textContent = f.name;
-    $("rdlTplName").className = "rdl-name on";
-    log("辅助账模板已换成：" + f.name + "（重新上传分摊表后生效）");
-    if (state.sid) preview();
-  });
-  $("rdlClearTpl").addEventListener("click", function () {
-    $("rdlTpl").value = "";
-    $("rdlTplName").textContent = "内置：2021 版研发支出辅助账";
-    $("rdlTplName").className = "rdl-name";
-    if (state.sid) preview();
   });
 
   $("rdlPickProj").addEventListener("click", function () { $("rdlProj").click(); });
