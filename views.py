@@ -214,13 +214,14 @@ def _projects_for(cfg: Dict[str, Any], codes, names=None) -> list:
 def api_preview():
     uid = _uid()
     try:
-        src = _read_upload("file")
+        src = _read_upload("labor") or _read_upload("file")
+        equip = _read_upload("equip")
         tpl = _read_upload("tpl")
         proj = _read_upload("projects")
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
     if src is None:
-        return jsonify({"error": "请选择分摊表文件"}), 400
+        return jsonify({"error": "请选择人工表（研发费月分摊表-人工）"}), 400
 
     names = {}
     if proj is not None:
@@ -239,6 +240,10 @@ def api_preview():
         st = cfgmod.to_settings(cfg)
         st.projects = []          # 解析阶段不需要项目映射
         res = ledger.parse_allocation(src, st)
+        if equip is not None:
+            ledger.merge_equipment(res, ledger.parse_equipment(equip))
+        elif any((res.project_amounts or {}).values()):
+            res.warnings.append("没上传设备表：辅助账里的「折旧费用」列会是空的")
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
     except Exception as e:  # noqa: BLE001
@@ -254,6 +259,7 @@ def api_preview():
         "ok": True,
         "sid": sid,
         "file": getattr(src, "name", ""),
+        "equip": getattr(equip, "name", "") if equip is not None else "",
         "projects": _projects_for(cfg, res.codes, names),
         "note": note,
         "tpl": "upload" if tpl_bytes else "builtin",

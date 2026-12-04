@@ -112,12 +112,19 @@ select.rdl-in { padding: 3px 4px; }
 
   <!-- 文件 -->
   <div class="rdl-group">
-    <div class="rdl-gt"><b>文件</b><span class="rdl-note">分摊表必填；模板不选就用内置的 2021 版样表</span></div>
+    <div class="rdl-gt"><b>文件</b><span class="rdl-note">人工表必填；设备表不选则「折旧费用」列为空；模板不选用内置 2021 版样表</span></div>
     <div class="rdl-file">
-      <label>分摊表</label>
-      <span class="rdl-name" id="rdlSrcName">未选择（.xlsx / .xlsm）</span>
+      <label>人工表</label>
+      <span class="rdl-name" id="rdlSrcName">未选择（研发费月分摊表-人工 .xlsx）</span>
       <button class="btn" id="rdlPickSrc">选择…</button>
       <input type="file" id="rdlSrc" accept=".xlsx,.xlsm" hidden>
+    </div>
+    <div class="rdl-file">
+      <label>设备表</label>
+      <span class="rdl-name" id="rdlEquipName">未选择（研发费月分摊表-设备 .xlsx，可选）</span>
+      <button class="btn" id="rdlPickEquip">选择…</button>
+      <button class="btn" id="rdlClearEquip" title="不用设备表">清除</button>
+      <input type="file" id="rdlEquip" accept=".xlsx,.xlsm" hidden>
     </div>
     <div class="rdl-file">
       <label>辅助账模板</label>
@@ -354,7 +361,10 @@ select.rdl-in { padding: 3px 4px; }
     }
     var body = sum.matrix.map(function (row) {
       var cells = codes.map(function (c) {
-        return '<td class="num">' + fmt(row.amounts[c]) + "</td>";
+        var dep = Number((row.dep || {})[c] || 0);
+        var labor = Number(row.amounts[c] || 0) - dep;
+        var tip = "人工 " + fmt(labor) + " / 折旧 " + fmt(dep);
+        return '<td class="num" title="' + esc(tip) + '">' + fmt(row.amounts[c]) + "</td>";
       }).join("");
       var sumRow = codes.reduce(function (a, c) { return a + Number(row.amounts[c] || 0); }, 0);
       return "<tr><td class='center'>" + esc(row.month) + "</td>" + cells +
@@ -364,7 +374,8 @@ select.rdl-in { padding: 3px 4px; }
       return '<td class="num">' + fmt(sum.totals[c]) + "</td>";
     }).join("") + '<td class="num">' + fmt(sum.grand_total) + "</td></tr></tfoot>";
     $("rdlPrevBody").innerHTML = body;
-    $("rdlTotal").textContent = "合计 " + fmt(sum.grand_total) + " 元";
+    $("rdlTotal").textContent = "合计 " + fmt(sum.grand_total) + " 元（人工 " +
+      fmt(sum.labor_grand) + " + 折旧 " + fmt(sum.dep_grand) + "）";
   }
 
   /* ---------------- 请求 ---------------- */
@@ -372,7 +383,9 @@ select.rdl-in { padding: 3px 4px; }
     var f = $("rdlSrc").files && $("rdlSrc").files[0];
     if (!f) { showMsg("请选择文件", "先选择一个分摊表（.xlsx）。"); return; }
     var fd = new FormData();
-    fd.append("file", f);
+    fd.append("labor", f);
+    var eq = $("rdlEquip").files && $("rdlEquip").files[0];
+    if (eq) fd.append("equip", eq);
     if ($("rdlTpl").files && $("rdlTpl").files[0]) fd.append("tpl", $("rdlTpl").files[0]);
     if ($("rdlProj").files && $("rdlProj").files[0]) fd.append("projects", $("rdlProj").files[0]);
 
@@ -401,7 +414,8 @@ select.rdl-in { padding: 3px 4px; }
         badge(d.months.length + " 个月 / " + d.codes.length + " 个项目");
         $("rdlGen").disabled = false;
         log("解析完成：" + d.months.length + " 个月，" + d.codes.length +
-            " 个项目，合计 " + fmt(d.grand_total) + " 元。");
+            " 个项目；人工 " + fmt(d.labor_grand) + " 元，折旧 " + fmt(d.dep_grand) +
+            " 元（" + (d.devices || 0) + " 条设备记录），合计 " + fmt(d.grand_total) + " 元。");
         if (!d.codes.length) {
           showMsg("没有识别到数据", "文件里没找到项目列（表头需含 RD06 这类代号），或者没有金额。");
         }
@@ -511,6 +525,22 @@ select.rdl-in { padding: 3px 4px; }
     $("rdlSrcName").textContent = f.name;
     $("rdlSrcName").className = "rdl-name on";
     preview();
+  });
+
+  $("rdlPickEquip").addEventListener("click", function () { $("rdlEquip").click(); });
+  $("rdlEquip").addEventListener("change", function () {
+    var f = this.files && this.files[0];
+    if (!f) return;
+    $("rdlEquipName").textContent = f.name;
+    $("rdlEquipName").className = "rdl-name on";
+    log("设备表已选择：" + f.name + "（重新解析中）");
+    if ($("rdlSrc").files && $("rdlSrc").files[0]) preview();
+  });
+  $("rdlClearEquip").addEventListener("click", function () {
+    $("rdlEquip").value = "";
+    $("rdlEquipName").textContent = "未选择（研发费月分摊表-设备 .xlsx，可选）";
+    $("rdlEquipName").className = "rdl-name";
+    if ($("rdlSrc").files && $("rdlSrc").files[0]) preview();
   });
 
   $("rdlPickTpl").addEventListener("click", function () { $("rdlTpl").click(); });

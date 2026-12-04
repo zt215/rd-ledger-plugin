@@ -341,6 +341,9 @@ class ParseResult:
     # 项目代号 -> 月份 -> 费用 -> 金额
     project_amounts: Dict[str, Dict[Tuple[int, int], Dict[str, float]]] = field(default_factory=dict)
     project_ratio: Dict[str, Dict[Tuple[int, int], float]] = field(default_factory=dict)
+    # 设备表来的折旧：项目代号 -> 月份 -> 金额
+    dep: Dict[str, Dict[Tuple[int, int], float]] = field(default_factory=dict)
+    dep_devices: int = 0
     employee_count: Dict[Tuple[int, int], int] = field(default_factory=dict)
     warnings: List[str] = field(default_factory=list)
     sheet_count: int = 0
@@ -492,6 +495,172 @@ def _month_span(months: List[int]) -> str:
     return "、".join(f"{m}月" for m in ms)
 
 
+# ---------------------------------------------------------------- 设备表（折旧）
+@dataclass
+class EquipResult:
+    """设备表解析结果：项目代号 -> 月份 -> 折旧分摊金额"""
+    periods: List[Tuple[int, int]] = field(default_factory=list)
+    codes: List[str] = field(default_factory=list)
+    by_project: Dict[str, Dict[Tuple[int, int], float]] = field(default_factory=dict)
+    by_month: Dict[Tuple[int, int], float] = field(default_factory=dict)
+    devices: int = 0
+    warnings: List[str] = field(default_factory=list)
+
+
+def parse_equipment(src) -> EquipResult:
+    """解析「研发费月分摊表-设备」。
+
+    结构：表头两行（设备编号 / 设备名称 / 月折旧 / 标准工时 / 研发工时 Q~S /
+    研发占比 T~V / 折旧分摊研发金额 W~Y），数据行从表头下一行开始，遇到「合计」停。
+
+    金额优先取「折旧分摊研发金额」的缓存值；取不到时按 月折旧 × 占比 现场补算。
+    """
+    res = EquipResult()
+    wb = openpyxl.load_workbook(src, data_only=True)
+
+    sheets: List[Tuple[int, object]] = []
+    for ws in wb.worksheets:
+        m = _month_of(ws, ws.title)
+        if m is not None:
+            sheets.append((m, ws))
+    if not sheets:
+        raise ValueError("设备表里没识别到「X月」分摊页，请确认工作表名带月份")
+    sheets.sort(key=lambda t: t[0])
+
+    all_codes: List[str] = []
+    for month, ws in sheets:
+        year = _year_of(ws) or datetime.date.today().year
+        period = (year, month)
+        max_c = min(ws.max_column, 120)
+
+        h = None
+        for r in range(1, min(ws.max_row, 8) + 1):
+            vals = {_txt(ws.cell(r, c).value) for c in range(1, max_c + 1)}
+            if vals & {"设备名称", "月折旧", "设备编号"}:
+                h = r
+                break
+        if h is None:
+            res.warnings.append("《%s》没找到设备表表头，已跳过" % ws.title)
+            continue
+
+        r1 = [_txt(ws.cell(h, c).value) for c in range(1, max_c + 1)]
+        r2 = [_txt(ws.cell(h + 1, c).value) for c in range(1, max_c + 1)]
+
+        group1: List[str] = []
+        cur = ""
+        for t in r1:
+            if t:
+                cur = t
+            group1.append(cur)
+
+        def rd_at(i: int):
+            for t in (r2[i], r1[i]):
+                code = _rd_of_text(t)
+                if code:
+                    return code
+            return None
+
+        def find(col_label: str, row_no: int):
+            src_row = r1 if row_no == 1 else r2
+            for i, t in enumerate(src_row):
+                if t == col_label:
+                    return i + 1
+            for i, t in enumerate(src_row):
+                if len(t) > 1 and (col_label in t or t in col_label):
+                    return i + 1
+            return 0
+
+        amount_cols: Dict[str, int] = {}
+        ratio_cols: Dict[str, int] = {}
+        hour_cols: Dict[str, int] = {}
+        for i in range(max_c):
+            code = rd_at(i)
+            if not code:
+                continue
+            g = group1[i]
+            if "折旧" in g and "金额" in g:
+                amount_cols.setdefault(code, i + 1)
+            elif "占比" in g:
+                ratio_cols.setdefault(code, i + 1)
+            elif "研发工时" in g:
+                hour_cols.setdefault(code, i + 1)
+        if not amount_cols:
+            res.warnings.append("《%s》没找到「折旧分摊研发金额」列，已跳过" % ws.title)
+            continue
+
+        for code in amount_cols:
+            if code not in all_codes:
+                all_codes.append(code)
+
+        dep_col = find("月折旧", 1)
+        name_col = find("设备名称", 1) or 3
+        std_total_col = find("标准工时总额", 2) or find("月标准工时总额", 2)
+
+        month_amount = 0.0
+        r = h + 1
+        while r <= ws.max_row:
+            a = ws.cell(r, 1).value
+            if isinstance(a, str) and "合计" in a:
+                break
+            name = ws.cell(r, name_col).value
+            if not name:
+                r += 1
+                continue
+            dep_total = _num(ws.cell(r, dep_col).value) if dep_col else None
+            std_total = _num(ws.cell(r, std_total_col).value) if std_total_col else None
+            for code, col in amount_cols.items():
+                amt = _num(ws.cell(r, col).value)
+                if amt is None or (amt == 0 and dep_total):
+                    ratio = _num(ws.cell(r, ratio_cols[code]).value) if ratio_cols.get(code) else None
+                    if ratio is None and std_total:
+                        hrs = _num(ws.cell(r, hour_cols[code]).value) if hour_cols.get(code) else None
+                        if hrs is not None:
+                            ratio = hrs / std_total
+                    if ratio is None:
+                        ratio = 0.0
+                    amt = (dep_total or 0.0) * ratio
+                amt = round(amt + 1e-9, 2)
+                if abs(amt) < 0.005:
+                    continue
+                bucket = res.by_project.setdefault(code, {})
+                bucket[period] = _money(bucket.get(period, 0.0) + amt)
+                month_amount += amt
+            res.devices += 1
+            r += 1
+
+        if month_amount:
+            res.by_month[period] = _money(month_amount)
+        if period not in res.periods:
+            res.periods.append(period)
+
+    wb.close()
+    all_codes.sort(key=lambda x: int(re.sub(r"\D", "", x)))
+    res.codes = all_codes
+    res.periods.sort()
+    return res
+
+
+def merge_equipment(res: ParseResult, eq: Optional[EquipResult]) -> ParseResult:
+    """把设备表的折旧并进分摊表结果（项目/月份取并集）。"""
+    if eq is None:
+        return res
+    res.dep = {k: dict(v) for k, v in eq.by_project.items()}
+    res.dep_devices = eq.devices
+    merged = list(res.codes)
+    for code in eq.codes:
+        if code not in merged:
+            merged.append(code)
+            res.project_amounts.setdefault(code, {})
+    merged.sort(key=lambda x: int(re.sub(r"\D", "", x)))
+    res.codes = merged
+    for period in eq.periods:
+        if period not in res.periods:
+            res.periods.append(period)
+    res.periods.sort()
+    res.warnings.extend(eq.warnings)
+    return res
+
+
 # ---------------------------------------------------------------- 生成辅助账
 @dataclass
 class LedgerRow:
@@ -518,11 +687,20 @@ def build_blocks(res: ParseResult, settings: Settings) -> List[LedgerBlock]:
         data = res.project_amounts.get(key)
         if data is None and pm.code:
             data = res.project_amounts.get(pm.code, {})
+        data = data or {}
+        dep = res.dep.get(key) or res.dep.get(pm.code) or {}
         block = LedgerBlock(project=pm)
-        for period in sorted((data or {}).keys()):
+        for period in sorted(set(data.keys()) | set(dep.keys())):
             year, month = period
             d = datetime.date(year, month, calendar.monthrange(year, month)[1])
-            items = (data or {})[period]
+            # 设备折旧：当月 15 日，排在工资之前（与 2021 版样表顺序一致）
+            dep_amt = _money(dep.get(period, 0.0))
+            if abs(dep_amt) >= 0.005:
+                block.rows.append(LedgerRow(
+                    date=datetime.date(year, month, 15),
+                    summary="%d月设备折旧费" % month,
+                    amounts={LEDGER_COLS["折旧费用"]: dep_amt}))
+            items = data.get(period) or {}
             for c in COST_ITEMS:
                 amt = _money(items.get(c.key, 0.0))
                 if abs(amt) < 0.005:
@@ -743,19 +921,21 @@ def _write_check_sheet(wb: Workbook, res: ParseResult, settings: Settings, block
     ws.append(["分摊表 → 辅助账 核对表"])
     ws.append([])
     ws.append(["月份", "项目编号", "项目名称", "工资", "养老", "失业", "工伤",
-               "医疗", "公积金", "企业年金", "补充医疗", "小计"])
+               "医疗", "公积金", "企业年金", "补充医疗", "设备折旧", "小计"])
     for pm in settings.projects:
         key = pm.rd_code or pm.code
         data = res.project_amounts.get(key, {})
-        for period in sorted(data.keys()):
-            items = data[period]
+        dep_data = res.dep.get(key) or {}
+        for period in sorted(set(data.keys()) | set(dep_data.keys())):
+            items = data.get(period) or {}
             vals = [items.get(c.key, 0.0) for c in COST_ITEMS]
+            dep = _money((res.dep.get(key) or {}).get(period, 0.0))
             ws.append([f"{period[0]}-{period[1]:02d}", pm.ledger_code, pm.name]
-                      + [_money(v) for v in vals] + [_money(sum(vals))])
+                      + [_money(v) for v in vals] + [dep, _money(sum(vals) + dep)])
     ws.append([])
     ws.append(["说明：本页仅供核对，金额全部来自分摊表；"])
     ws.append(["医保、企业年金、补充医疗默认归「其他相关费用」，其余归「人员人工费用」。"])
-    for col, w in zip("ABCDEFGHIJKL", (10, 12, 34, 12, 12, 12, 12, 12, 12, 12, 12, 14)):
+    for col, w in zip("ABCDEFGHIJKLM", (10, 12, 34, 12, 12, 12, 12, 12, 12, 12, 12, 12, 14)):
         ws.column_dimensions[col].width = w
 
 
@@ -794,25 +974,34 @@ def load_project_list(src) -> Dict[str, Tuple[str, str]]:
 
 
 def build_summary(res: ParseResult) -> Dict[str, object]:
-    """给前端用的预览数据：月份列表 + 项目列表 + 月份×项目 的金额矩阵。"""
+    """给前端用的预览数据：月份 × 项目 的金额矩阵（人工 + 折旧）。"""
     months = ["%04d-%02d" % p for p in res.periods]
     matrix = []
+    labor_totals = {c: 0.0 for c in res.codes}
+    dep_totals = {c: 0.0 for c in res.codes}
     for p in res.periods:
-        row = {}
+        amounts, deps = {}, {}
         for code in res.codes:
             items = (res.project_amounts.get(code) or {}).get(p) or {}
-            row[code] = round(sum(items.values()), 2)
-        matrix.append({"month": "%04d-%02d" % p, "amounts": row})
-    totals = {}
-    for code in res.codes:
-        totals[code] = round(sum(sum(v.values()) for v in
-                                 (res.project_amounts.get(code) or {}).values()), 2)
+            labor = round(sum(items.values()), 2)
+            dep = round((res.dep.get(code) or {}).get(p, 0.0), 2)
+            amounts[code] = round(labor + dep, 2)
+            deps[code] = dep
+            labor_totals[code] += labor
+            dep_totals[code] += dep
+        matrix.append({"month": "%04d-%02d" % p, "amounts": amounts, "dep": deps})
+    totals = {c: round(labor_totals[c] + dep_totals[c], 2) for c in res.codes}
     return {
         "months": months,
         "codes": res.codes,
         "matrix": matrix,
         "totals": totals,
+        "labor_totals": {c: round(v, 2) for c, v in labor_totals.items()},
+        "dep_totals": {c: round(v, 2) for c, v in dep_totals.items()},
         "grand_total": round(sum(totals.values()), 2),
+        "labor_grand": round(sum(labor_totals.values()), 2),
+        "dep_grand": round(sum(dep_totals.values()), 2),
+        "devices": res.dep_devices,
         "employee_count": {"%04d-%02d" % k: v for k, v in res.employee_count.items()},
         "warnings": list(res.warnings),
     }

@@ -218,6 +218,50 @@ def make_allocation() -> io.BytesIO:
     return bio
 
 
+def make_equipment() -> io.BytesIO:
+    """造一份设备表（表头 1~2 行、数据从第 4 行、合计行），两个项目各分摊折旧。"""
+    from openpyxl import Workbook
+
+    wb = Workbook()
+    wb.remove(wb.active)
+    for month in (1, 2):
+        ws = wb.create_sheet("%d月分摊" % month)
+        h1 = {"A": "研发使用月份", "B": "设备编号", "C": "设备名称", "D": "部门", "E": "月折旧",
+              "M": "标准工时", "P": "研发工时合计", "Q": "研发工时", "T": "研发占比",
+              "W": "折旧分摊研发金额"}
+        for col, val in h1.items():
+            ws["%s1" % col] = val
+        h2 = {"M": "标准工作天数", "N": "每天工作小时", "O": "月标准工时总额",
+              "Q": "RD06", "R": "RD07", "T": "RD06", "U": "RD07", "W": "RD06", "X": "RD07"}
+        for col, val in h2.items():
+            ws["%s2" % col] = val
+        ws["A4"] = "2023-%02d" % month
+        ws["B4"] = "001100000001"
+        ws["C4"] = "国产重型G50燃机"
+        ws["D4"] = "固定资产-设备"
+        ws["E4"] = 10000
+        ws["M4"] = 365
+        ws["N4"] = 24
+        ws["O4"] = 200
+        ws["P4"] = 100
+        ws["Q4"] = 60
+        ws["R4"] = 40
+        ws["T4"] = 0.3
+        ws["U4"] = 0.2
+        ws["W4"] = 3000
+        ws["X4"] = 2000
+        ws["A5"] = "合计"
+        ws["E5"] = 10000
+        ws["W5"] = 3000
+        ws["X5"] = 2000
+
+    bio = io.BytesIO()
+    wb.save(bio)
+    bio.seek(0)
+    bio.name = "测试设备表.xlsx"
+    return bio
+
+
 def make_project_list() -> io.BytesIO:
     from openpyxl import Workbook
 
@@ -312,7 +356,9 @@ def main() -> int:
     CURRENT["u"] = A
 
     print("\n[3] 上传解析")
-    r = c.post(P + "/api/preview", data={"file": (make_allocation(), "分摊表.xlsx")},
+    r = c.post(P + "/api/preview",
+               data={"labor": (make_allocation(), "分摊表-人工.xlsx"),
+                     "equip": (make_equipment(), "分摊表-设备.xlsx")},
                content_type="multipart/form-data")
     d = r.get_json()
     check("解析 200", r.status_code == 200, d)
@@ -320,12 +366,21 @@ def main() -> int:
     check("识别 2 个月", d.get("months") == ["2023-01", "2023-02"], d.get("months"))
     check("返回预览矩阵", len(d.get("matrix") or []) == 2, d.get("matrix"))
     check("有合计金额", (d.get("grand_total") or 0) > 0, d.get("grand_total"))
+    check("折旧金额已并入", round(d.get("dep_grand") or 0, 2) == 10000.0, d.get("dep_grand"))
+    check("人工金额单独统计", (d.get("labor_grand") or 0) > 0, d.get("labor_grand"))
+    check("设备记录数 2", d.get("devices") == 2, d.get("devices"))
     sid = d.get("sid")
     check("返回会话标识", bool(sid))
 
     r = c.post(P + "/api/preview", data={"file": (make_project_list(), "p.xlsx")},
                content_type="application/json")
     check("非 Excel 请求体被拒", r.status_code in (400, 415), r.status_code)
+
+    r2 = c.post(P + "/api/preview", data={"labor": (make_allocation(), "分摊表-人工.xlsx")},
+                content_type="multipart/form-data")
+    d2 = r2.get_json()
+    check("不传设备表时折旧为 0 且提示", (d2.get("dep_grand") or 0) == 0 and
+          any("设备表" in w for w in (d2.get("warnings") or [])), d2.get("warnings"))
 
     r = c.post(P + "/api/projects", data={"file": (make_project_list(), "项目管理列表.xlsx")},
                content_type="multipart/form-data")
@@ -349,12 +404,21 @@ def main() -> int:
         ws = wb["RD06"]
         detail = (wb.sheetnames, ws["B2"].value, ws["E2"].value, ws.cell(6, 4).value)
         ok_xlsx = ok_xlsx and ws["B2"].value == "RD06" and ws["E2"].value == "项目甲"
-        ok_xlsx = ok_xlsx and ws.cell(6, 7).value and ws.cell(6, 7).value > 0   # G 列有金额
+        wage_row = next((r for r in range(1, ws.max_row + 1)
+                         if str(ws.cell(r, 4).value or "").endswith("计提工资")), None)
+        ok_xlsx = ok_xlsx and wage_row is not None and (ws.cell(wage_row, 7).value or 0) > 0
         ok_xlsx = ok_xlsx and any("合计金额" == str(ws.cell(r, 1).value)
                                   for r in range(1, ws.max_row + 1))
+        # 折旧行：1月15日、摘要在工资之前、金额进 I 列（第 9 列）
+        first_summary = ws.cell(6, 4).value
+        dep_cell = ws.cell(6, 9).value
+        ok_dep = (first_summary == "1月设备折旧费" and abs((dep_cell or 0) - 3000) < 0.01
+                  and ws.cell(6, 1).value.day == 15)
+        detail = (detail, first_summary, dep_cell)
     except Exception as e:  # noqa: BLE001
         detail = "%s: %s" % (type(e).__name__, e)
     check("xlsx 结构正确（分表 + 合计行 + 人员人工费用）", ok_xlsx, detail)
+    check("折旧行写在最前且进「折旧费用」列", ok_dep, detail)
     check("响应头带工作表数", r.headers.get("X-Sheets") == "2", r.headers.get("X-Sheets"))
 
     print("\n[5] 边界")
