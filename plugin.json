@@ -2,7 +2,7 @@
   "key": "rd_ledger",
   "name": "分摊表出辅助账",
   "icon": "📒",
-  "version": "1.1.7",
+  "version": "1.1.8",
   "desc": "导入研发费月分摊表（人工 + 设备），自动汇总成 2021 版研发支出辅助账：人员人工、其他相关费用、折旧费用齐全，按项目分表导出 Excel",
   "author": "一合科技",
   "homepage": "https://github.com/zt215/rd-ledger-plugin",

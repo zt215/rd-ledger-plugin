@@ -39,15 +39,24 @@
 }
 .rdl-file .rdl-name.on { color: var(--text, #1f2328); border-style: solid; background: #fff; }
 
-.rdl-cols { display: flex; gap: 10px; align-items: stretch; flex-wrap: wrap; }
-.rdl-col-main { flex: 1 1 620px; min-width: 520px; }
-.rdl-col-side { flex: 0 1 380px; min-width: 320px; }
+/* 两列用 grid：窄屏自动变一列，不会横向溢出 */
+.rdl-cols {
+  display: grid; gap: 10px; align-items: start;
+  grid-template-columns: minmax(0, 1fr) 336px;
+}
+@media (max-width: 900px) {
+  .rdl-cols { grid-template-columns: minmax(0, 1fr); }
+}
+.rdl-col-main, .rdl-col-side { min-width: 0; }
 
 .rdl-tablewrap {
   border: 1px solid var(--border, #dfe2e6); border-radius: 6px; background: #fff;
   overflow: auto; max-height: 300px;
 }
-.rdl-table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 12.5px; }
+.rdl-table {
+  border-collapse: separate; border-spacing: 0; width: 100%; table-layout: fixed; font-size: 12.5px;
+}
+.rdl-table td, .rdl-table th { overflow: hidden; text-overflow: ellipsis; }
 .rdl-table th {
   background: #f5f7fa; color: var(--text-2, #5a6472); font-weight: 600; text-align: center;
   padding: 6px 8px; border-bottom: 1px solid var(--border, #dfe2e6); white-space: nowrap;
@@ -74,7 +83,8 @@ select.rdl-in { padding: 3px 4px; }
 .rdl-bar .rdl-note { flex: 1; color: var(--text-3, #8b97a5); font-size: 12px; }
 .rdl-bar .btn { font-size: 12px; padding: 4px 10px; }
 
-.rdl-opts { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.rdl-opts { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
+.rdl-opt { display: inline-flex; align-items: center; gap: 6px; }
 .rdl-opts label { color: var(--text-2, #5a6472); white-space: nowrap; }
 .rdl-opts select, .rdl-opts input[type=text] {
   border: 1px solid var(--border, #dfe2e6); border-radius: 6px; padding: 4px 8px;
@@ -165,8 +175,8 @@ select.rdl-in { padding: 3px 4px; }
     </div>
 
     <div class="rdl-col-side rdl-group">
-      <div class="rdl-gt"><b>费用归集</b><span class="rdl-note">默认医疗/养老/失业/工伤/公积金→人工，年金/补充医疗→其他</span></div>
-      <div class="rdl-tablewrap" style="max-height:300px">
+      <div class="rdl-gt"><b style="white-space:nowrap">费用归集</b><span class="rdl-note">默认医疗/养老/失业/工伤/公积金→人工，年金/补充医疗→其他</span></div>
+      <div class="rdl-tablewrap" style="max-height:340px">
         <table class="rdl-table" id="rdlCostTable">
           <thead><tr><th>费用项目</th><th style="width:150px">归集列</th></tr></thead>
           <tbody id="rdlCostBody">
@@ -192,18 +202,26 @@ select.rdl-in { padding: 3px 4px; }
   <div class="rdl-group">
     <div class="rdl-gt"><b>计算与凭证</b></div>
     <div class="rdl-opts">
-      <label>占比来源</label>
-      <select id="rdlMode" style="min-width:230px">
-        <option value="auto">优先用分摊表已算好的金额（推荐）</option>
-        <option value="rd_hours">工时 ÷ 参与研发工时合计</option>
-        <option value="std_hours">工时 ÷ 标准工时总额</option>
-      </select>
-      <label>凭证种类</label>
-      <input type="text" id="rdlKind" value="记字" style="width:64px">
-      <label>核对页</label>
-      <select id="rdlCheck"><option value="0">否</option><option value="1">是</option></select>
-      <label>输出方式</label>
-      <select id="rdlSplit"><option value="0">原版样式（一个表按项目分块）</option><option value="1">每项目一个表</option></select>
+      <span class="rdl-opt">
+        <label>占比来源</label>
+        <select id="rdlMode" style="min-width:212px">
+          <option value="auto">优先用分摊表已算好的金额（推荐）</option>
+          <option value="rd_hours">工时 ÷ 参与研发工时合计</option>
+          <option value="std_hours">工时 ÷ 标准工时总额</option>
+        </select>
+      </span>
+      <span class="rdl-opt">
+        <label>凭证种类</label>
+        <input type="text" id="rdlKind" value="记字" style="width:62px">
+      </span>
+      <span class="rdl-opt">
+        <label>核对页</label>
+        <select id="rdlCheck"><option value="0">否</option><option value="1">是</option></select>
+      </span>
+      <span class="rdl-opt">
+        <label>输出方式</label>
+        <select id="rdlSplit"><option value="0">原版样式（一个表按项目分块）</option><option value="1">每项目一个表</option></select>
+      </span>
       <label class="rdl-ck"><input type="checkbox" id="rdlEmpty" checked>0 金额也出表</label>
       <label class="rdl-ck" title="勾上后打印会缩到一页宽，字会变小；不勾与原版一致"><input type="checkbox" id="rdlFit">打印按页宽缩放</label>
     </div>
@@ -486,8 +504,9 @@ select.rdl-in { padding: 3px 4px; }
     state.savedAt = d._saved_at || "";
     if (d.ratio_mode) $("rdlMode").value = d.ratio_mode;
     if (d.voucher_kind) $("rdlKind").value = d.voucher_kind;
-    $("rdlCheck").value = d.include_check_sheet === false ? "0" : "1";
-    $("rdlSplit").value = d.split_sheets === false ? "0" : "1";
+    // 配置里没这两项时用默认：不附核对页、原版样式（一个工作表分块）
+    $("rdlCheck").value = d.include_check_sheet === true ? "1" : "0";
+    $("rdlSplit").value = d.split_sheets === true ? "1" : "0";
     $("rdlEmpty").checked = d.keep_empty !== false;
     $("rdlFit").checked = d.fit_print === true;
     renderCosts(d.ledger_map || {});
