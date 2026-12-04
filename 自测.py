@@ -336,14 +336,19 @@ def main() -> int:
     print("\n[2] 设置按账号保存")
     d = c.get(P + "/api/config").get_json()
     check("首次进入没有记录", d.get("_saved") is False, d.get("_saved"))
-    check("默认医保归其他相关费用", (d.get("ledger_map") or {}).get("medical") == "其他相关费用", d.get("ledger_map"))
-    r = c.post(P + "/api/config", json={"cfg": {"voucher_kind": "记-", "keep_empty": False,
-                                                "ledger_map": {"medical": "人员人工费用"}}})
+    check("默认医疗保险归人员人工费用", (d.get("ledger_map") or {}).get("medical") == "人员人工费用",
+          d.get("ledger_map"))
+    check("默认补充医疗归其他相关费用",
+          (d.get("ledger_map") or {}).get("supp_medical") == "其他相关费用", d.get("ledger_map"))
+    r = c.post(P + "/api/config", json={"cfg": {"schema": 3, "voucher_kind": "记-",
+                                                "keep_empty": False,
+                                                "ledger_map": {"medical": "其他相关费用"}}})
     d = r.get_json()
     check("保存成功", d.get("ok") is True, d)
     d = c.get(P + "/api/config").get_json()
     check("本人读回设置", d.get("voucher_kind") == "记-" and d.get("keep_empty") is False, d.get("voucher_kind"))
-    check("归集列已改", (d.get("ledger_map") or {}).get("medical") == "人员人工费用")
+    check("归集列可改（医疗改成其他相关费用）",
+          (d.get("ledger_map") or {}).get("medical") == "其他相关费用", d.get("ledger_map"))
 
     with c.session_transaction() as s:
         s["uid"] = B["id"]
@@ -361,10 +366,12 @@ def main() -> int:
     check("旧配置里的分表/核对页不再生效", eff.get("split_sheets") is False and
           eff.get("include_check_sheet") is False, eff)
     c.post(P + "/api/config", json={"cfg": {"split_sheets": True, "include_check_sheet": True,
-                                            "schema": 2}})
+                                            "ledger_map": {"medical": "其他相关费用"},
+                                            "schema": 3}})
     eff = views._effective_cfg(A["id"])
-    check("新配置（schema=2）里的开关照常生效", eff.get("split_sheets") is True and
-          eff.get("include_check_sheet") is True, eff)
+    check("新配置（schema>=3）里的开关与归集照常生效",
+          eff.get("split_sheets") is True and eff.get("include_check_sheet") is True and
+          (eff.get("ledger_map") or {}).get("medical") == "其他相关费用", eff)
     c.post(P + "/api/config/reset", json={})
 
     print("\n[3] 上传解析")
@@ -400,7 +407,7 @@ def main() -> int:
     check("项目列表读取", d.get("ok") and d.get("count") == 2, d)
 
     print("\n[4] 生成辅助账")
-    cfg = {"schema": 2, "voucher_kind": "记字", "ratio_mode": "auto", "include_check_sheet": True,
+    cfg = {"schema": 3, "voucher_kind": "记字", "ratio_mode": "auto", "include_check_sheet": True,
            "split_sheets": True, "keep_empty": True,
            "ledger_map": {"medical": "其他相关费用", "annuity": "其他相关费用",
                           "supp_medical": "其他相关费用"},
@@ -408,7 +415,7 @@ def main() -> int:
                         {"rd": "RD07", "code": "RD07", "name": "项目乙", "status": "进行中", "etype": "费用化"}]}
     r = c.post(P + "/api/generate", json={"sid": sid, "cfg": cfg})
     check("生成 200", r.status_code == 200, r.data[:200])
-    ok_xlsx, detail = False, ""
+    ok_xlsx, ok_dep, detail = False, False, ""
     try:
         from openpyxl import load_workbook
         wb = load_workbook(io.BytesIO(r.data), data_only=True)

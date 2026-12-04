@@ -19,7 +19,7 @@ RATIO_MODES = ("auto", "rd_hours", "std_hours")
 
 MAX_PROJECTS = 40
 
-SCHEMA = 2      # 配置版本：v2 起 split_sheets / include_check_sheet 不再沿用旧保存值
+SCHEMA = 3      # 配置版本：v2 起忽略旧的分表/核对页，v3 起忽略旧的费用归集映射
 
 DEFAULTS: Dict[str, Any] = {
     "schema": SCHEMA,
@@ -99,7 +99,8 @@ def apply_overrides(cfg: Dict[str, Any], data: Any) -> Dict[str, Any]:
     if kind:
         cfg["voucher_kind"] = kind
 
-    if isinstance(data.get("ledger_map"), dict):
+    if isinstance(data.get("ledger_map"), dict) and int(data.get("schema") or 1) >= SCHEMA:
+        # 旧版本的归集映射不再沿用：医疗保险已改为默认进「人员人工费用」
         cfg["ledger_map"] = _clean_ledger_map(data["ledger_map"], cfg.get("ledger_map") or {})
 
     cfg["schema"] = SCHEMA

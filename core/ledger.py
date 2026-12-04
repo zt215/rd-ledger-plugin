@@ -65,7 +65,7 @@ COST_ITEMS: List[CostItem] = [
              ("应发工资",), ("工资研发金额",)),
     CostItem("pension", "养老保险", "{m}月养老保险", "人员人工费用",
              ("公司部分保险费", "基本养老"), ("保险研发金额", "养老")),
-    CostItem("medical", "医疗保险", "{m}月医疗保险", "其他相关费用",
+    CostItem("medical", "医疗保险", "{m}月医疗保险", "人员人工费用",
              ("公司部分保险费", "基本医疗"), ("保险研发金额", "基本医疗")),
     CostItem("unemployment", "失业保险", "{m}月失业保险", "人员人工费用",
              ("公司部分保险费", "失业"), ("保险研发金额", "失业")),
@@ -948,7 +948,7 @@ def _write_check_sheet(wb: Workbook, res: ParseResult, settings: Settings, block
                       + [_money(v) for v in vals] + [dep, _money(sum(vals) + dep)])
     ws.append([])
     ws.append(["说明：本页仅供核对，金额全部来自分摊表；"])
-    ws.append(["医保、企业年金、补充医疗默认归「其他相关费用」，其余归「人员人工费用」。"])
+    ws.append(["默认：医疗、养老、失业、工伤、公积金归「人员人工费用」；企业年金、补充医疗归「其他相关费用」。"])
     for col, w in zip("ABCDEFGHIJKLM", (10, 12, 34, 12, 12, 12, 12, 12, 12, 12, 12, 12, 14)):
         ws.column_dimensions[col].width = w
 
