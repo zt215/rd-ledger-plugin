@@ -440,6 +440,47 @@ def main() -> int:
     check("折旧行写在最前且进「折旧费用」列", ok_dep, detail)
     check("响应头带工作表数", r.headers.get("X-Sheets") == "2", r.headers.get("X-Sheets"))
 
+    print("\n[4b] 模板行位置不同（合计/签字下移 + 带示例数据）也不抄错")
+    try:
+        import datetime as _dt
+        import shutil
+        from openpyxl import load_workbook as _lw
+        src_tpl = os.path.join(HERE, "rd_ledger_core", "assets", "template_2021.xlsx")
+        shifted = os.path.join(HERE, "_tpl_shift_test.xlsx")
+        shutil.copy(src_tpl, shifted)
+        _wb = _lw(shifted)
+        _ws = _wb.worksheets[0]
+        _ws.insert_rows(6, 2)          # 合计/签字整体下移
+        for _r in (6, 7):              # 塞两行 2025 年的示例数据
+            _ws.cell(_r, 1, _dt.datetime(2025, 7, 15))
+            _ws.cell(_r, 2, "记字")
+            _ws.cell(_r, 3, 9664)
+            _ws.cell(_r, 4, "7月计提工资")
+            for _c in (5, 6, 7):
+                _ws.cell(_r, _c, 27717.67)
+        _wb.save(shifted)
+        out2 = os.path.join(HERE, "_selftest_shift.xlsx")
+        _res2 = views.ledger.parse_allocation(make_allocation(), views.ledger.Settings())
+        views.ledger.write_ledger(_res2, views.cfgmod.to_settings(cfg), shifted, out2)
+        _w2 = _lw(out2, data_only=True).worksheets[0]
+        # 样表里的示例行特征：2025-07-15 / 号数 9664 / 摘要“7月计提工资”
+        bad = [r for r in range(1, _w2.max_row + 1)
+               if (getattr(_w2.cell(r, 1).value, "year", None) == 2025
+                   or _w2.cell(r, 3).value == 9664
+                   or str(_w2.cell(r, 4).value or "") == "7月计提工资")]
+        tail_ok = (_w2.cell(_w2.max_row - 1, 1).value == "合计金额"
+                   and str(_w2.cell(_w2.max_row, 1).value or "").startswith("会计主管"))
+        check("不抄样表里的示例数据行", not bad, bad)
+        check("合计行/签字行仍落在末尾", tail_ok,
+              (_w2.cell(_w2.max_row - 1, 1).value, _w2.cell(_w2.max_row, 1).value))
+        for _f in (shifted, out2):
+            try:
+                os.remove(_f)
+            except OSError:
+                pass
+    except Exception as ex:  # noqa: BLE001
+        check("模板行位置不同时不抄错行", False, "%s: %s" % (type(ex).__name__, ex))
+
     print("\n[5] 边界")
     r = c.post(P + "/api/generate", json={"sid": "not-exist", "cfg": cfg})
     check("会话失效返回 404", r.status_code == 404, r.status_code)

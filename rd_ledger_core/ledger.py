@@ -724,7 +724,11 @@ def _copy_style(src, dst):
 
 
 class _Template:
-    """从辅助账样表里抽出「区块骨架」，用于精确复刻版式"""
+    """从辅助账样表里抽出「区块骨架」，用于精确复刻版式。
+
+    行位置不写死：按内容找「日期」（表头最后一行）、「合计金额」、「会计主管」，
+    换一版行数不同的样表也不会抄错行。
+    """
 
     HEADER_ROWS = 5
     SUM_ROW = 44
@@ -736,6 +740,7 @@ class _Template:
         self.wb = openpyxl.load_workbook(tpl_src)
         ws = self.wb.worksheets[0]
         self.ws = ws
+        self._locate_rows(ws)
         self.widths = {k: v.width for k, v in ws.column_dimensions.items() if v.width}
         self.header_heights = {
             r: ws.row_dimensions[r].height for r in range(1, self.HEADER_ROWS + 1)
@@ -753,6 +758,26 @@ class _Template:
         self.data_height = ws.row_dimensions[self.DATA_ROW].height or 19.9
         self.sum_height = ws.row_dimensions[self.SUM_ROW].height or 19.9
         self.sign_height = ws.row_dimensions[self.SIGN_ROW].height or 19.9
+
+    def _locate_rows(self, ws) -> None:
+        """按内容定位：表头最后一行 / 合计行 / 签字行。"""
+        header_row = sum_row = sign_row = None
+        for r in range(1, min(ws.max_row, 120) + 1):
+            a = str(ws.cell(r, 1).value or "").strip()
+            if header_row is None and a == "日期":
+                header_row = r
+            if sum_row is None and "合计金额" in a:
+                sum_row = r
+            if sign_row is None and "主管" in a:
+                sign_row = r
+        if header_row:
+            self.HEADER_ROWS = header_row
+            self.DATA_ROW = header_row + 1
+        if sum_row:
+            self.SUM_ROW = sum_row
+            self.SIGN_ROW = sum_row + 1
+        if sign_row:
+            self.SIGN_ROW = sign_row
 
     def cell(self, r, c):
         return self.ws.cell(r, c)
@@ -874,7 +899,9 @@ def _write_block(ws, tpl: _Template, block: LedgerBlock, settings: Settings, sta
         src = tpl.cell(tpl.SIGN_ROW, c)
         dst = ws.cell(sign_row, c)
         _copy_style(src, dst)
-        dst.value = src.value
+        v = src.value
+        # 只抄「会计主管：」这类标签，数字/日期/摘要一律不抄，防止样表里的示例行漏进来
+        dst.value = v if isinstance(v, str) and ("：" in v or ":" in v) else None
     _apply_merges(ws, tpl.sign_merges, sign_row - tpl.SIGN_ROW)
     return sign_row
 
