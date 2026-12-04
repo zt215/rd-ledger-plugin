@@ -34,8 +34,8 @@
 rd_ledger/
 ├── plugin.json
 ├── views.py                 蓝图：页面 + 配置 + 解析 + 生成
-├── store.py                 按登录账号存设置（平台 MySQL）
-├── core/
+├── rd_ledger_store.py       按登录账号存设置（平台 MySQL）
+├── rd_ledger_core/
 │   ├── ledger.py            ★ 解析人工表+设备表 / 生成辅助账（纯 openpyxl）
 │   ├── config.py            配置白名单与收敛
 │   └── assets/template_2021.xlsx  内置的 2021 版样表（ASCII 文件名，避免 zip 编码问题）

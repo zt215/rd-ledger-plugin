@@ -24,8 +24,8 @@ import zipfile
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 # 随包分发的文件（相对路径）。要加自己的模块，往这里加就行
-INCLUDE_FILES = ("plugin.json", "views.py", "store.py", "requirements.txt", "README.md")
-INCLUDE_DIRS = ("core", "templates", "static")
+INCLUDE_FILES = ("plugin.json", "views.py", "rd_ledger_store.py", "requirements.txt", "README.md")
+INCLUDE_DIRS = ("rd_ledger_core", "templates", "static")
 
 # 这些永远不进包
 EXCLUDE_NAMES = {"__pycache__", "__init__.cpython", ".venv", "venv", "dist", "build",

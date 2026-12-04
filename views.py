@@ -26,11 +26,11 @@ from typing import Any, Dict
 
 from flask import Blueprint, jsonify, make_response, render_template, request, send_file
 
-import store
+import rd_ledger_store as store
 from auth import current_user, login_required
 
-from core import config as cfgmod
-from core import ledger
+from rd_ledger_core import config as cfgmod
+from rd_ledger_core import ledger
 
 KEY = "rd_ledger"
 URL_PREFIX = "/p/rd_ledger"
@@ -41,7 +41,7 @@ MAX_SESSIONS = 30               # 内存里最多留几份解析结果
 MAX_UPLOAD_MB = 40
 ALLOWED_EXT = (".xlsx", ".xlsm")
 DEFAULT_TPL = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                           "core", "assets", "template_2021.xlsx")
+                           "rd_ledger_core", "assets", "template_2021.xlsx")
 
 @bp.errorhandler(Exception)
 def _on_error(ex):  # pragma: no cover - 只在真平台出错时走到
