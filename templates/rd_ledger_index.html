@@ -201,10 +201,11 @@ select.rdl-in { padding: 3px 4px; }
       <label>凭证种类</label>
       <input type="text" id="rdlKind" value="记字" style="width:64px">
       <label>核对页</label>
-      <select id="rdlCheck"><option value="1">是</option><option value="0">否</option></select>
+      <select id="rdlCheck"><option value="0">否</option><option value="1">是</option></select>
       <label>输出方式</label>
-      <select id="rdlSplit"><option value="1">每项目一个表</option><option value="0">合成一张表</option></select>
+      <select id="rdlSplit"><option value="0">原版样式（一个表按项目分块）</option><option value="1">每项目一个表</option></select>
       <label class="rdl-ck"><input type="checkbox" id="rdlEmpty" checked>0 金额也出表</label>
+      <label class="rdl-ck" title="勾上后打印会缩到一页宽，字会变小；不勾与原版一致"><input type="checkbox" id="rdlFit">打印按页宽缩放</label>
     </div>
   </div>
 
@@ -436,6 +437,7 @@ select.rdl-in { padding: 3px 4px; }
       include_check_sheet: $("rdlCheck").value === "1",
       split_sheets: $("rdlSplit").value === "1",
       keep_empty: $("rdlEmpty").checked,
+      fit_print: $("rdlFit").checked,
       ledger_map: readCosts(),
       projects: readProjects()
     };
@@ -487,12 +489,10 @@ select.rdl-in { padding: 3px 4px; }
     $("rdlCheck").value = d.include_check_sheet === false ? "0" : "1";
     $("rdlSplit").value = d.split_sheets === false ? "0" : "1";
     $("rdlEmpty").checked = d.keep_empty !== false;
+    $("rdlFit").checked = d.fit_print === true;
     renderCosts(d.ledger_map || {});
-    // 项目只保存过映射时，先按保存的列出来（还没上传文件也能看到上次的配置）
-    if (Array.isArray(d.projects) && d.projects.length && !state.projects.length) {
-      renderProjects(d.projects);
-      $("rdlProjNote").textContent = "已带出上次保存的项目对应";
-    }
+    // 项目不预置：只在上传文件后由「人工表 + 设备表」识别出来
+    state.savedProjects = Array.isArray(d.projects) ? d.projects : [];
   }
   function collectCfg() {
     return {
@@ -501,6 +501,7 @@ select.rdl-in { padding: 3px 4px; }
       include_check_sheet: $("rdlCheck").value === "1",
       split_sheets: $("rdlSplit").value === "1",
       keep_empty: $("rdlEmpty").checked,
+      fit_print: $("rdlFit").checked,
       ledger_map: readCosts(),
       projects: readProjects()
     };
@@ -610,7 +611,7 @@ select.rdl-in { padding: 3px 4px; }
     if (timer) clearTimeout(timer);
     timer = setTimeout(function () { saveCfg(true); }, 1200);
   }
-  ["rdlMode", "rdlKind", "rdlCheck", "rdlSplit", "rdlEmpty"].forEach(function (id) {
+  ["rdlMode", "rdlKind", "rdlCheck", "rdlSplit", "rdlEmpty", "rdlFit"].forEach(function (id) {
     $(id).addEventListener("change", scheduleSave);
   });
   document.addEventListener("change", function (e) {

@@ -11,19 +11,24 @@ from typing import Any, Dict, List
 from . import ledger
 
 # 允许前端写入的键（白名单，其它一律忽略）
-OPTION_KEYS = ("ratio_mode", "voucher_kind", "include_check_sheet", "split_sheets", "keep_empty")
-BOOL_KEYS = ("include_check_sheet", "split_sheets", "keep_empty")
+OPTION_KEYS = ("ratio_mode", "voucher_kind", "include_check_sheet", "split_sheets",
+               "keep_empty", "fit_print")
+BOOL_KEYS = ("include_check_sheet", "split_sheets", "keep_empty", "fit_print")
 
 RATIO_MODES = ("auto", "rd_hours", "std_hours")
 
 MAX_PROJECTS = 40
 
+SCHEMA = 2      # 配置版本：v2 起 split_sheets / include_check_sheet 不再沿用旧保存值
+
 DEFAULTS: Dict[str, Any] = {
+    "schema": SCHEMA,
     "ratio_mode": "auto",
     "voucher_kind": "记字",
-    "include_check_sheet": True,
-    "split_sheets": True,
+    "include_check_sheet": False,
+    "split_sheets": False,      # False = 原版样式（一个工作表按项目分块）
     "keep_empty": True,
+    "fit_print": False,
     # 费用 → 辅助账费用明细列
     "ledger_map": {c.key: c.default_ledger for c in ledger.COST_ITEMS},
     # 项目对应（按分摊表代号保存，下次上传同名项目自动带出名称）
@@ -79,8 +84,11 @@ def apply_overrides(cfg: Dict[str, Any], data: Any) -> Dict[str, Any]:
     if not isinstance(data, dict):
         return cfg
 
+    legacy = int(data.get("schema") or 1) < SCHEMA
     for k in BOOL_KEYS:
         if k in data:
+            if legacy and k in ("include_check_sheet", "split_sheets"):
+                continue          # 旧版本的这两个开关不再生效，回到默认
             cfg[k] = bool(data[k])
 
     mode = str(data.get("ratio_mode") or "").strip()
@@ -94,6 +102,7 @@ def apply_overrides(cfg: Dict[str, Any], data: Any) -> Dict[str, Any]:
     if isinstance(data.get("ledger_map"), dict):
         cfg["ledger_map"] = _clean_ledger_map(data["ledger_map"], cfg.get("ledger_map") or {})
 
+    cfg["schema"] = SCHEMA
     if isinstance(data.get("projects"), list):
         cfg["projects"] = _clean_projects(data["projects"])
 
@@ -108,6 +117,7 @@ def to_settings(cfg: Dict[str, Any]) -> "ledger.Settings":
     st.include_check_sheet = bool(cfg.get("include_check_sheet", True))
     st.split_sheets = bool(cfg.get("split_sheets", True))
     st.keep_empty = bool(cfg.get("keep_empty", True))
+    st.fit_print = bool(cfg.get("fit_print", False))
     st.ledger_map = _clean_ledger_map(cfg.get("ledger_map"), st.ledger_map)
     st.projects = [
         ledger.ProjectMap(rd_code=p["rd"], code=p.get("code") or p["rd"],

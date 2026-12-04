@@ -355,6 +355,18 @@ def main() -> int:
         s["uid"] = A["id"]
     CURRENT["u"] = A
 
+    print("\n[2b] 旧配置迁移")
+    c.post(P + "/api/config", json={"cfg": {"split_sheets": True, "include_check_sheet": True}})
+    eff = views._effective_cfg(A["id"])
+    check("旧配置里的分表/核对页不再生效", eff.get("split_sheets") is False and
+          eff.get("include_check_sheet") is False, eff)
+    c.post(P + "/api/config", json={"cfg": {"split_sheets": True, "include_check_sheet": True,
+                                            "schema": 2}})
+    eff = views._effective_cfg(A["id"])
+    check("新配置（schema=2）里的开关照常生效", eff.get("split_sheets") is True and
+          eff.get("include_check_sheet") is True, eff)
+    c.post(P + "/api/config/reset", json={})
+
     print("\n[3] 上传解析")
     r = c.post(P + "/api/preview",
                data={"labor": (make_allocation(), "分摊表-人工.xlsx"),

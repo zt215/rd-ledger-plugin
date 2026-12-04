@@ -105,9 +105,10 @@ class Settings:
     # auto=优先用分摊表已算金额；rd_hours=工时/参与研发工时合计；std_hours=工时/标准工时总额
     ratio_mode: str = "auto"
     voucher_kind: str = "记字"
-    include_check_sheet: bool = True
-    split_sheets: bool = True
-    keep_empty: bool = True   # 项目金额全为 0 时也生成空白辅助账
+    include_check_sheet: bool = False
+    split_sheets: bool = False   # False = 原版样式（一个工作表里按项目分块）
+    keep_empty: bool = True      # 项目金额全为 0 时也生成空白辅助账
+    fit_print: bool = False      # 打印时按页宽缩放到一页宽（默认关，与原版一致）
 
 
 # ---------------------------------------------------------------- 表头识别
@@ -745,6 +746,10 @@ class _Template:
         self.page = (ws.page_setup.orientation, ws.page_setup.paperSize)
         self.print_area = ws.print_options.horizontalCentered
         self.margins = ws.page_margins
+        self.scale = ws.page_setup.scale
+        self.fit_to_width = ws.page_setup.fitToWidth
+        self.fit_to_height = ws.page_setup.fitToHeight
+        self.fit_to_page_props = ws.sheet_properties.pageSetUpPr
         self.data_height = ws.row_dimensions[self.DATA_ROW].height or 19.9
         self.sum_height = ws.row_dimensions[self.SUM_ROW].height or 19.9
         self.sign_height = ws.row_dimensions[self.SIGN_ROW].height or 19.9
@@ -784,22 +789,24 @@ def _pages_needed(tpl: _Template, n_rows: int) -> int:
     return max(1, math.ceil(h * scale / usable_h - 0.02))
 
 
-def _init_sheet(ws, tpl: _Template, fit_pages: int = 0):
+def _init_sheet(ws, tpl: _Template, fit_print: bool = False):
+    """列宽、行高、纸张、边距、缩放全部照原版样表；只有勾了「打印缩放」才按页宽压缩。"""
     for col, w in tpl.widths.items():
         ws.column_dimensions[col].width = w
-    for ci in range(5, tpl.NCOL + 1):
-        letter = get_column_letter(ci)
-        cur_w = ws.column_dimensions[letter].width or 8.43
-        if cur_w < 12.2:
-            ws.column_dimensions[letter].width = 12.2
-    ws.page_setup.orientation = "landscape"
+    ws.page_setup.orientation = tpl.page[0]
     ws.page_setup.paperSize = tpl.page[1]
     ws.print_options.horizontalCentered = tpl.print_area
     ws.page_margins = copy(tpl.margins)
-    ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
-    ws.page_setup.fitToWidth = 1
-    ws.page_setup.fitToHeight = fit_pages if fit_pages > 0 else 99
-    ws.page_setup.scale = None
+    if fit_print:
+        ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
+        ws.page_setup.fitToWidth = 1
+        ws.page_setup.fitToHeight = 0
+        ws.page_setup.scale = None
+    else:
+        ws.sheet_properties.pageSetUpPr = copy(tpl.fit_to_page_props)
+        ws.page_setup.fitToWidth = tpl.fit_to_width
+        ws.page_setup.fitToHeight = tpl.fit_to_height
+        ws.page_setup.scale = tpl.scale
 
 
 def _write_block(ws, tpl: _Template, block: LedgerBlock, settings: Settings, start_row: int) -> int:
@@ -853,6 +860,13 @@ def _write_block(ws, tpl: _Template, block: LedgerBlock, settings: Settings, sta
         grand += v
     ws.cell(sum_row, 5).value = _money(grand)
     ws.cell(sum_row, 6).value = _money(grand)
+    # 合计数字可能比列宽长：用「缩小字体填充」，不改列宽（保持原版版式）
+    for c in range(5, tpl.NCOL + 1):
+        cell = ws.cell(sum_row, c)
+        al = copy(cell.alignment)
+        al.shrink_to_fit = True
+        al.wrap_text = False
+        cell.alignment = al
     _apply_merges(ws, tpl.sum_merges, sum_row - tpl.SUM_ROW)
 
     sign_row = sum_row + 1
@@ -895,17 +909,17 @@ def write_ledger(res: ParseResult, settings: Settings, tpl_src, out) -> Dict[str
         for bi, block in enumerate(blocks):
             ws = first if bi == 0 else wb.create_sheet()
             ws.title = _sheet_title(block, wb)
-            _init_sheet(ws, tpl, _pages_needed(tpl, len(block.rows)))
+            _init_sheet(ws, tpl, settings.fit_print)
             _write_block(ws, tpl, block, settings, 1)
             ws.print_title_rows = f"1:{tpl.HEADER_ROWS}"
     else:
         ws = wb.active
         ws.title = tpl.ws.title or "辅助账"
-        _init_sheet(ws, tpl)
+        _init_sheet(ws, tpl, settings.fit_print)
         cur = 1
         for bi, block in enumerate(blocks):
             if bi:
-                cur += 2
+                cur += 1          # 项目之间空一行，与原版样表一致
             cur = _write_block(ws, tpl, block, settings, cur) + 1
 
     if settings.include_check_sheet:
