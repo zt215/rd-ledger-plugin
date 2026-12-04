@@ -201,11 +201,7 @@ def _projects_for(cfg: Dict[str, Any], codes, names=None) -> list:
             "status": s.get("status") or "",
             "etype": et or "费用化",
         })
-    # 用户自己加过、但分摊表里没有的项目也带上（金额为 0，可选择不生成）
-    for rd, s in saved.items():
-        if rd not in codes:
-            out.append({"rd": rd, "code": s.get("code") or rd, "name": s.get("name") or "",
-                        "status": s.get("status") or "", "etype": s.get("etype") or "费用化"})
+    # 只列当前文件里有的项目：换一份分摊表不会把上一份的项目带进来
     return out
 
 
