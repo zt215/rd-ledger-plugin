@@ -400,7 +400,7 @@ def main() -> int:
     check("项目列表读取", d.get("ok") and d.get("count") == 2, d)
 
     print("\n[4] 生成辅助账")
-    cfg = {"voucher_kind": "记字", "ratio_mode": "auto", "include_check_sheet": True,
+    cfg = {"schema": 2, "voucher_kind": "记字", "ratio_mode": "auto", "include_check_sheet": True,
            "split_sheets": True, "keep_empty": True,
            "ledger_map": {"medical": "其他相关费用", "annuity": "其他相关费用",
                           "supp_medical": "其他相关费用"},
