@@ -241,8 +241,8 @@ select.rdl-in { padding: 3px 4px; }
 (function () {
   "use strict";
 
-  var COSTS = {{ columns|tojson }};
-  var LEDGER_COLS = {{ ledger_cols|tojson }};
+  var COSTS = {{ costs_json|safe }};
+  var LEDGER_COLS = {{ ledger_cols_json|safe }};
 
   var $ = function (id) { return document.getElementById(id); };
   var state = {

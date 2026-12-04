@@ -18,6 +18,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import traceback
 import threading
 import time
 from datetime import datetime
@@ -41,6 +42,24 @@ MAX_UPLOAD_MB = 40
 ALLOWED_EXT = (".xlsx", ".xlsm")
 DEFAULT_TPL = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                            "core", "assets", "template_2021.xlsx")
+
+@bp.errorhandler(Exception)
+def _on_error(ex):  # pragma: no cover - 只在真平台出错时走到
+    """本插件的异常：接口回 JSON、页面回可读的错误页，不再是一句 Internal Server Error。"""
+    detail = traceback.format_exc()
+    if request.path.startswith(URL_PREFIX + "/api/"):
+        return jsonify({"error": "%s: %s" % (type(ex).__name__, ex),
+                        "detail": detail[-1500:]}), 500
+    return (
+        "<!DOCTYPE html><meta charset='utf-8'>"
+        "<div style='font:13px/1.7 Microsoft YaHei;padding:16px;color:#1f2328'>"
+        "<h3 style='margin:0 0 8px;color:#c0392b'>插件出错：%s</h3>"
+        "<p>%s</p>"
+        "<pre style='background:#fafbfc;border:1px solid #dfe2e6;padding:10px;"
+        "white-space:pre-wrap;font-size:12px'>%s</pre></div>"
+    ) % (type(ex).__name__, str(ex).replace("<", "&lt;"),
+         detail.replace("<", "&lt;")[-2500:]), 500
+
 
 _CACHE_LOCK = threading.Lock()
 _CACHE: Dict[str, Dict[str, Any]] = {}
@@ -139,10 +158,28 @@ def _read_upload(field: str) -> Any:
 @login_required
 def index():
     uid = _uid()
-    cfg = _public_cfg(uid)
-    return render_template("%s_index.html" % KEY, user=current_user(), cfg=cfg,
-                           columns=list(ledger.COST_ITEMS), ledger_cols=ledger.LEDGER_COL_ORDER,
-                           title=_meta().get("name") or KEY)
+    try:
+        cfg = _public_cfg(uid)
+        costs = [{"key": c.key, "name": c.name, "default_ledger": c.default_ledger}
+                 for c in ledger.COST_ITEMS]
+        html = render_template(
+            "%s_index.html" % KEY, user=current_user(), cfg=cfg,
+            columns=list(ledger.COST_ITEMS), ledger_cols=ledger.LEDGER_COL_ORDER,
+            costs_json=json.dumps(costs, ensure_ascii=False),
+            ledger_cols_json=json.dumps(ledger.LEDGER_COL_ORDER, ensure_ascii=False),
+            title=_meta().get("name") or KEY)
+        return html
+    except Exception as ex:  # noqa: BLE001  页面挂了也要能看到原因，而不是一句 500
+        import traceback
+        detail = traceback.format_exc()
+        return (
+            "<!DOCTYPE html><meta charset='utf-8'>"
+            "<div style='font:13px/1.7 Microsoft YaHei;padding:16px;color:#1f2328'>"
+            "<h3 style='margin:0 0 8px;color:#c0392b'>插件页面渲染失败</h3>"
+            "<p>把下面这段发给开发者即可定位（%s: %s）</p>"
+            "<pre style='background:#fafbfc;border:1px solid #dfe2e6;padding:10px;"
+            "white-space:pre-wrap;font-size:12px'>%s</pre></div>"
+        ) % (type(ex).__name__, ex, detail.replace("<", "&lt;")), 500
 
 
 # ---------------------------------------------------------------- 配置
@@ -182,6 +219,38 @@ def api_config_reset():
     if not ok:
         out["error"] = "清除失败：数据库暂时不可用，请稍后重试"
     return jsonify(out)
+
+
+@bp.get("/api/debug")
+@login_required
+def api_debug():
+    """环境自检：页面打不开时先看这里，能看到版本与关键资源是否就位。"""
+    import platform
+    import sys
+
+    info = {
+        "plugin": _meta().get("version"),
+        "python": sys.version.split()[0],
+        "platform": platform.platform(),
+        "flask": getattr(__import__("flask"), "__version__", "?"),
+        "openpyxl": getattr(__import__("openpyxl"), "__version__", "?"),
+        "template": os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                 "templates", "%s_index.html" % KEY),
+    }
+    info["template_ok"] = os.path.isfile(info["template"])
+    info["tpl_asset_ok"] = os.path.isfile(DEFAULT_TPL)
+    info["sessions"] = len(_CACHE)
+    try:
+        from flask import render_template as _rt
+        _rt("%s_index.html" % KEY, user=current_user(), cfg=cfgmod.server_defaults(),
+            columns=list(ledger.COST_ITEMS), ledger_cols=ledger.LEDGER_COL_ORDER,
+            costs_json="[]", ledger_cols_json="[]", title="t")
+        info["render_ok"] = True
+    except Exception as ex:  # noqa: BLE001
+        info["render_ok"] = False
+        info["render_error"] = "%s: %s" % (type(ex).__name__, ex)
+        info["render_detail"] = traceback.format_exc()[-1200:]
+    return jsonify(info)
 
 
 # ---------------------------------------------------------------- 解析
